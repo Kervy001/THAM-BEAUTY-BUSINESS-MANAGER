@@ -25,6 +25,7 @@ export default function Couriers() {
     app.D.sales.forEach((s) => {
       const f = s.deliveryFee
       if (!f || !(f.amount > 0) || s.status === 'annule' || !s.date || s.date < from || s.date > to) return
+      if (s.deliveryResult?.status === 'echoue' && !s.deliveryResult.feeKept) return // livraison échouée et frais non encaissés : pas de frais dus au livreur
       const key = f.courierId || 'none'
       const name = (app.settings.couriers || []).find((c) => c.id === f.courierId)?.name || f.courierName || 'Sans livreur'
       if (!g.has(key)) g.set(key, { key, name, rows: [], fees: {}, due: {} })

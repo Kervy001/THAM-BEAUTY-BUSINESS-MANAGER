@@ -115,12 +115,13 @@ function Users() {
   async function submit(e) {
     e.preventDefault()
     setErr('')
-    if (app.multiLoc && edit.role !== 'admin' && !edit.perms.includes('locations.all') && !(edit.locationIds || []).length && (!edit.id || !edit.locationId)) return setErr('Choisissez au moins un magasin pour cet utilisateur (ou donnez-lui « Voir tous les magasins »).')
+    if (app.multiLoc && edit.role !== 'admin' && edit.role !== 'livreur' && !edit.perms.includes('locations.all') && !(edit.locationIds || []).length && (!edit.id || !edit.locationId)) return setErr('Choisissez au moins un magasin pour cet utilisateur (ou donnez-lui « Voir tous les magasins »).')
     if (!edit.id && !navigator.onLine) return setErr('Connexion Internet requise pour créer un utilisateur.')
     const mail = (edit.email || '').trim().toLowerCase()
     // Une adresse e-mail = un seul compte (aussi dans la liste de l'application, pas seulement dans Firebase)
     if (!edit.id && app.D.users.some((u) => (u.email || '').trim().toLowerCase() === mail)) return setErr('Cette adresse e-mail a déjà un compte dans la liste ci-dessus.')
     // Rôle administrateur : réservé aux administrateurs, et il doit toujours rester au moins un administrateur actif
+    if (edit.role === 'livreur' && !edit.courierId) return setErr('Choisissez le livreur lié à ce compte (liste des livreurs dans Réglages).')
     if (edit.role === 'admin' && !app.isAdmin) return setErr('Seul un administrateur peut créer ou garder un administrateur.')
     if (edit.id) {
       const before = app.D.users.find((u) => u.id === edit.id)
@@ -131,11 +132,11 @@ function Users() {
     setBusy(true)
     try {
       if (edit.id) {
-        await app.write(setDoc(doc(db, 'users', edit.id), { name: edit.name, role: edit.role, perms: edit.perms, permsV2: true, active: edit.active !== false, locationId: edit.locationIds?.[0] || edit.locationId || '', locationIds: edit.locationIds || [], updatedAt: nowIso() }, { merge: true }))
+        await app.write(setDoc(doc(db, 'users', edit.id), { name: edit.name, role: edit.role, perms: edit.perms, permsV2: true, active: edit.active !== false, locationId: edit.locationIds?.[0] || edit.locationId || '', locationIds: edit.locationIds || [], courierId: edit.role === 'livreur' ? edit.courierId || '' : '', updatedAt: nowIso() }, { merge: true }))
         app.logAudit('modification utilisateur', 'users', edit.id, edit.email)
       } else {
         const uidNew = await withSecondaryAuth(async (a2) => (await createUserWithEmailAndPassword(a2, edit.email.trim().toLowerCase(), edit.password)).user.uid)
-        await app.write(setDoc(doc(db, 'users', uidNew), { name: edit.name, email: edit.email.trim().toLowerCase(), role: edit.role, perms: edit.perms, permsV2: true, active: true, locationId: edit.locationIds?.[0] || '', locationIds: edit.locationIds || [], createdAt: nowIso(), createdBy: app.profile.name }))
+        await app.write(setDoc(doc(db, 'users', uidNew), { name: edit.name, email: edit.email.trim().toLowerCase(), role: edit.role, perms: edit.perms, permsV2: true, active: true, locationId: edit.locationIds?.[0] || '', locationIds: edit.locationIds || [], courierId: edit.role === 'livreur' ? edit.courierId || '' : '', createdAt: nowIso(), createdBy: app.profile.name }))
         app.logAudit('création utilisateur', 'users', uidNew, edit.email)
       }
       setEdit(null)
@@ -167,7 +168,13 @@ function Users() {
               <Select label="Rôle (préréglage des autorisations)" value={edit.role} onChange={setRole} options={[...Object.entries(roles).filter(([k]) => app.isAdmin || k !== 'admin'), ...(!roles[edit.role] && edit.role ? [[edit.role, { label: `${edit.role} (supprimé)` }]] : [])].map(([value, r]) => ({ value, label: r.label }))} />
               {edit.id && edit.id !== app.authUser.uid && <Select label="Compte" value={edit.active === false ? 'non' : 'oui'} onChange={(v) => setEdit({ ...edit, active: v === 'oui' })} options={[{ value: 'oui', label: 'Actif' }, { value: 'non', label: 'Désactivé' }]} />}
             </div>
-            {app.multiLoc && edit.role !== 'admin' && (
+            {edit.role === 'livreur' && (
+              <div className="rounded-lg border p-3">
+                <Select label="Livreur lié à ce compte" value={edit.courierId || ''} onChange={(v) => setEdit({ ...edit, courierId: v })} placeholder="— choisir —" options={(app.settings.couriers || []).map((c) => ({ value: c.id, label: c.name }))} />
+                <div className="mt-1 text-xs text-neutral-500">Ce compte ne voit que les livraisons de ce livreur. Ajoutez d’abord le livreur dans Réglages → Livreurs.</div>
+              </div>
+            )}
+            {app.multiLoc && edit.role !== 'admin' && edit.role !== 'livreur' && (
               <div className="rounded-lg border p-3">
                 <div className="mb-1 text-sm font-medium">Magasins accessibles</div>
                 <p className="mb-2 text-xs text-neutral-500">Cet utilisateur ne voit que les ventes, le stock, les dépenses et l’inventaire des magasins cochés. Le 1er coché est son magasin par défaut. L’autorisation « Voir tous les magasins » lui donne accès à tout.</p>

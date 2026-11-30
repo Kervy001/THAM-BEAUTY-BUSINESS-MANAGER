@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { arrayUnion } from 'firebase/firestore'
+import { arrayUnion, deleteField } from 'firebase/firestore'
 import { useApp } from '../lib/store.jsx'
 import { convert, itemStock, itemStockAt, pctSub, round2, saleProfit, saleSummary, saleTotals } from '../lib/calc.js'
 import { DELIVERY, PAY_STATUS, fdate, fdt, money, nowIso, sellerOf, today, uid } from '../lib/util.js'
@@ -243,6 +243,7 @@ export function NewSale() {
       const cust = app.D.customers.find((c) => c.id === f.customerId)
       const sale = {
         number, date: f.date, createdAtIso: nowIso(), customerId: f.customerId, customerName: cust?.name || f.customerName || 'Client de passage',
+        customerPhone: cust?.phone || '', customerAddress: cust?.address || '',
         currency: f.currency, rate: Number(f.rate), delivery: f.delivery, notes: f.notes, status: 'valide',
         locationId: f.locationId || app.defaultLoc,
         sellerId: app.authUser?.uid || '', sellerName: app.profile?.name || '',
@@ -564,6 +565,20 @@ export function SaleDetail() {
         <div className="card !p-3"><div className="text-xs text-neutral-500">Paiement</div><div className="mt-1"><Badge tone={payTone(r.payStatus)}>{PAY_STATUS[r.payStatus]}</Badge></div>
           <select className="input mt-2 !py-1 text-xs" value={s.delivery || 'retire'} onChange={(e) => setDelivery(e.target.value)} disabled={cancelled || !app.can('sales.write')}>{Object.entries(DELIVERY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       </div>
+      {s.deliveryResult && (
+        <div className="no-print mb-4"><Notice tone={s.deliveryResult.status === 'livre' ? 'green' : s.deliveryResult.status === 'echoue' ? 'red' : 'amber'}>
+          <div className="font-semibold">{s.deliveryResult.status === 'livre' ? 'Livraison confirmée' : s.deliveryResult.status === 'echoue' ? 'Livraison échouée' : 'Livraison à vérifier'} · {s.deliveryResult.byName || 'livreur'} · {fdt(s.deliveryResult.at)}</div>
+          {s.deliveryResult.reasonLabel && <div>Raison : {s.deliveryResult.reasonLabel}{s.deliveryResult.note ? ` — ${s.deliveryResult.note}` : ''}</div>}
+          {s.deliveryResult.collected && <div>Remis par le client au livreur : {money(s.deliveryResult.collected.amount, s.deliveryResult.collected.currency)}{s.deliveryResult.expected ? ` (attendu ${money(s.deliveryResult.expected.amount, s.deliveryResult.expected.currency)})` : ''}</div>}
+          {s.deliveryResult.status === 'echoue' && <div className="text-xs">Frais de livraison : {s.deliveryResult.feeKept ? 'conservés par le livreur (déjà payés par le client)' : 'non dus (non payés par le client)'}. Modifiable dans « Frais de livraison ».</div>}
+          {s.deliveryResult.status !== 'livre' && app.can('sales.write') && !cancelled && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button className="btn-ghost btn-sm" onClick={async () => { await app.save('sales', s.id, { deliveryResult: { ...s.deliveryResult, status: 'livre', verifiedBy: app.profile?.name || '', verifiedAt: nowIso() }, delivery: 'livre' }, 'livraison validée'); app.notify('Livraison validée') }}>Valider comme livrée</button>
+              <button className="btn-ghost btn-sm" onClick={async () => { await app.save('sales', s.id, { deliveryResult: deleteField(), delivery: 'a_livrer' }, 'livraison à refaire'); app.notify('Remise « à livrer »') }}>Remettre à livrer</button>
+            </div>
+          )}
+        </Notice></div>
+      )}
       {!cancelled && (s.deliveryFee?.amount > 0 || s.deliveryFee?.courierId || s.delivery === 'a_livrer') && (
         <div className="card no-print mb-4 flex flex-wrap items-center justify-between gap-3 !p-3 text-sm">
           <div>
