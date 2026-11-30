@@ -105,7 +105,6 @@ export function NewSale() {
   const [f, setF] = useState({ locationId: app.defaultLoc, customerId: '', customerName: '', date: today(), currency: 'USD', rate: String(app.rate), delivery: 'retire', globalType: 'fixed', globalValue: '', notes: '', feeAmount: '', feeCur: 'HTG', courierId: '', feeIn: true })
   const [lines, setLines] = useState([])
   const [chg, setChg] = useState(emptyChange())
-  const [payAuto, setPayAuto] = useState(true)
   const [pay, setPay] = useState({ amount: '', currency: 'USD', rate: String(app.rate), method: 'Espèces' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -126,7 +125,13 @@ export function NewSale() {
   const draft = { currency: f.currency, rate: Number(f.rate), globalDiscount: { type: f.globalType, value: app.can('discount.global') ? Number(f.globalValue) || 0 : 0 }, lines: lines.map((l) => ({ ...l, qty: Number(l.qty) || 0, unitPrice: Number(l.unitPrice) || 0, discount: { type: l.dType, value: Number(l.dValue) || 0 } })) }
   const t = saleTotals(draft)
   // Frais de livraison encaissés avec le paiement (convertis dans la devise du paiement) : ils comptent pour la monnaie à rendre, jamais pour la vente
-  const feeInPay = f.delivery !== 'retire' && f.feeIn && Number(f.feeAmount) > 0 && Number(pay.amount) > 0 ? round2(convert(Number(f.feeAmount), f.feeCur, pay.currency, Number(pay.rate) || app.rate)) : 0
+  const payRate = Number(pay.rate) || app.rate
+  const feeP = f.delivery !== 'retire' && f.feeIn && Number(f.feeAmount) > 0 ? round2(convert(Number(f.feeAmount), f.feeCur, pay.currency, payRate)) : 0
+  const dueSale = round2(convert(t.net, f.currency, pay.currency, payRate))
+  const tendered = Number(chg.tendered) || 0
+  const payApplied = tendered > 0 ? round2(Math.max(0, Math.min(tendered - feeP, dueSale))) : 0 // part qui règle les articles (la livraison est comptée à part)
+  const feeInPay = payApplied > 0 ? feeP : 0
+  const totalDue = round2(dueSale + feeP)
   const showCost = app.can('costs.read')
 
   // Prix de gros d'une ligne (défini sur la variante du produit), converti dans la devise de la vente
@@ -250,8 +255,8 @@ export function NewSale() {
         payments: [], returns: [],
         ...(f.delivery !== 'retire' && (Number(f.feeAmount) > 0 || f.courierId) ? { deliveryFee: { amount: Number(f.feeAmount) || 0, currency: f.feeCur, courierId: f.courierId, courierName: (app.settings.couriers || []).find((c) => c.id === f.courierId)?.name || '' } } : {})
       }
-      if (Number(pay.amount) > 0) {
-        sale.payments.push({ id: uid(), type: 'payment', date: f.date, amount: Number(pay.amount), currency: pay.currency, rate: Number(pay.rate), method: pay.method, ...changeFields(chg, Number(pay.amount) + feeInPay, pay.currency, Number(pay.rate), pay.method), ...(feeInPay > 0 ? { feeIncluded: true } : {}), status: 'valide', by: app.profile?.name || '', at: nowIso() })
+      if (payApplied > 0) {
+        sale.payments.push({ id: uid(), type: 'payment', date: f.date, amount: payApplied, currency: pay.currency, rate: Number(pay.rate), method: pay.method, ...changeFields(chg, payApplied + feeInPay, pay.currency, Number(pay.rate), pay.method), ...(feeInPay > 0 ? { feeIncluded: true } : {}), status: 'valide', by: app.profile?.name || '', at: nowIso() })
       }
       const id = await app.save('sales', null, sale, 'vente')
       if (boite) { try { await app.save('bundles', boite.id, { status: 'vendu', saleId: id, soldAt: nowIso() }, 'boîte vendue') } catch { /* la vente est enregistrée ; la boîte pourra être marquée à la main */ } }
@@ -348,20 +353,24 @@ export function NewSale() {
       {app.can('sales.pay') && (
         <div className="card">
           <div className="mb-3 font-display text-base font-semibold">Paiement reçu maintenant (facultatif)</div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <NumberInput label="Montant" value={pay.amount} onChange={(v) => { setPayAuto(false); setPay({ ...pay, amount: v }) }} />
-            <Select label="Devise" value={pay.currency} onChange={(v) => setPay({ ...pay, currency: v })} options={['USD', 'HTG']} />
-            <NumberInput label="Taux du paiement" value={pay.rate} onChange={(v) => setPay({ ...pay, rate: v })} />
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-paper p-3 text-sm ring-1 ring-line">
+            <span>Total à payer{feeP > 0 ? ' (articles + livraison)' : ''}</span>
+            <b className="text-base">{money(totalDue, pay.currency)}</b>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <NumberInput label={pay.method === 'Espèces' ? `Le client donne (${pay.currency})` : `Montant payé (${pay.currency})`} value={chg.tendered} onChange={(v) => setChg({ ...chg, tendered: v, changeAmt: null })} />
+            <Select label="Devise" value={pay.currency} onChange={(v) => { setPay({ ...pay, currency: v }); setChg({ ...chg, tendered: '', changeCur: '', changeAmt: null }) }} options={['USD', 'HTG']} />
             <Select label="Moyen" value={pay.method} onChange={(v) => setPay({ ...pay, method: v })} options={['Espèces', 'MonCash', 'NatCash', 'Virement', 'Chèque', 'Carte', 'Autre']} />
+            {(pay.currency !== 'HTG' || chg.changeCur === 'USD' || f.currency !== pay.currency || (feeP > 0 && f.feeCur !== pay.currency)) && <NumberInput label="Taux du paiement" value={pay.rate} onChange={(v) => setPay({ ...pay, rate: v })} />}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <button type="button" className="btn-ghost" onClick={() => setChg({ ...chg, tendered: String(totalDue), changeAmt: null })}>Montant exact</button>
+            {tendered > 0 && tendered + 0.004 < totalDue && <span className="text-red-700">Paiement partiel : reste {money(round2(totalDue - tendered), pay.currency)} à payer.</span>}
           </div>
           {pay.method === 'Espèces' && (
             <div className="mt-3">
-              <CashChange value={chg} onChange={(v) => {
-                setChg(v)
-                const tn = Number(v.tendered) || 0
-                if (payAuto && tn > 0) { const due = round2(convert(t.net, f.currency, pay.currency, Number(pay.rate) || app.rate)); setPay({ ...pay, amount: String(Math.max(0, Math.min(round2(tn - feeInPay), due))) }) }
-              }} amount={(Number(pay.amount) || 0) + feeInPay} currency={pay.currency} rate={Number(pay.rate) || app.rate} />
-              {feeInPay > 0 && <div className="mt-1 text-xs text-neutral-500">Frais de livraison inclus dans le montant remis : {money(feeInPay, pay.currency)}.</div>}
+              <CashChange noTendered value={chg} onChange={setChg} amount={payApplied + feeInPay} currency={pay.currency} rate={payRate} />
+              {feeInPay > 0 && <div className="mt-1 text-xs text-neutral-500">Livraison incluse dans le montant donné : {money(feeInPay, pay.currency)}.</div>}
             </div>
           )}
         </div>
@@ -417,6 +426,12 @@ export function SaleDetail() {
   const s = app.D.sales.find((x) => x.id === id)
   if (!s) return <Empty>Vente introuvable (chargement…). <Link className="underline" to="/ventes">Retour</Link></Empty>
   const r = saleSummary(s)
+  // Reçu : articles + livraison = total à payer par le client (la livraison reste hors chiffre d'affaires dans les rapports)
+  const feeS = s.deliveryFee?.amount > 0 ? round2(convert(s.deliveryFee.amount, s.deliveryFee.currency, s.currency, Number(s.rate) || app.rate)) : 0
+  const feePaidR = feeS > 0 && (s.payments || []).some((p) => p.status !== 'annule' && p.type !== 'refund' && p.feeIncluded)
+  const totalR = round2(r.net + feeS)
+  const paidR = round2(r.paid + (feePaidR ? feeS : 0))
+  const balR = round2(r.balance + (feeS > 0 && !feePaidR ? feeS : 0))
   const canPay = app.can('sales.pay')
   // Impression directe du reçu sur une imprimante thermique (ESC/POS) par Bluetooth ou câble USB, sans passer par la fenêtre d'impression
   // Impression intelligente du reçu : choisit le meilleur mode pour cet appareil, et propose des solutions si ça échoue
@@ -425,7 +440,7 @@ export function SaleDetail() {
     const model = {
       company: { name: co.name, address: co.address, phone: co.phone }, docTitle: 'Reçu de paiement', number: s.number, date: fdate(s.date) + (saleTime(s) ? ' ' + saleTime(s) : ''), barcodeText: saleCode(s.number), barcodeLabel: s.number, customer: s.customerName, seller: sellerOf(s),
       lines: r.lines.map((p) => ({ label: p.l.label, qty: p.qty, unit: m(p.l.unitPrice), total: m(p.net), disc: p.lineDisc + p.globalShare > 0 ? m(p.lineDisc + p.globalShare) : '', returned: p.l.qtyReturned > 0 ? p.l.qtyReturned : 0 })),
-      totals: [['Montant brut', m(r.gross)], ...(r.totalDiscount > 0 ? [['Réductions', '-' + m(r.totalDiscount)]] : []), ['Net', m(r.net), true], ...(r.net !== r.netKept ? [['Après retours', m(r.netKept)]] : []), ['Payé', m(r.paid)], ['Solde', m(r.balance), true], ...(s.deliveryFee?.amount > 0 ? [['Livraison (à part)', money(s.deliveryFee.amount, s.deliveryFee.currency)]] : [])],
+      totals: [['Montant brut', m(r.gross)], ...(r.totalDiscount > 0 ? [['Réductions', '-' + m(r.totalDiscount)]] : []), [feeS > 0 ? 'Sous-total articles' : 'Net', m(r.net), feeS <= 0], ...(r.net !== r.netKept ? [['Après retours', m(r.netKept)]] : []), ...(feeS > 0 ? [['Livraison', m(feeS)], ['TOTAL', m(totalR), true]] : []), ['Payé', m(paidR)], ['Solde', m(balR), true]],
       payments: (s.payments || []).filter((p) => p.status !== 'annule').map((p) => `${fdate(p.date)} - ${p.type === 'refund' ? 'Remboursement' : 'Paiement'} ${money(p.amount, p.currency)} (${p.method})` + (p.tendered > 0 && p.change ? ` Reçu ${money(p.tendered, p.currency)}, monnaie rendue ${money(p.change.amount, p.change.currency)}` : '')),
       note: `Taux : 1 USD = ${s.rate} HTG`, footer: co.footer
     }
@@ -589,17 +604,17 @@ export function SaleDetail() {
         <div className="mt-3 ml-auto max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span>Montant brut</span><span>{money(r.gross, s.currency)}</span></div>
           {r.totalDiscount > 0 && <div className="flex justify-between"><span>Réductions</span><span>-{money(r.totalDiscount, s.currency)}</span></div>}
-          <div className="flex justify-between border-t pt-1 font-semibold"><span>Net</span><span>{money(r.net, s.currency)}</span></div>
+          <div className={`flex justify-between pt-1 ${feeS > 0 ? '' : 'border-t font-semibold'}`}><span>{feeS > 0 ? 'Sous-total articles' : 'Net'}</span><span>{money(r.net, s.currency)}</span></div>
           {r.net !== r.netKept && <div className="flex justify-between"><span>Après retours</span><span>{money(r.netKept, s.currency)}</span></div>}
-          <div className="flex justify-between"><span>Payé</span><span>{money(r.paid, s.currency)}</span></div>
-          <div className="flex justify-between font-semibold"><span>Solde</span><span>{money(r.balance, s.currency)}</span></div>
+          {feeS > 0 && <div className="flex justify-between"><span>Livraison{s.deliveryFee.courierName ? ` (${s.deliveryFee.courierName})` : ''}</span><span>{money(feeS, s.currency)}</span></div>}
+          {feeS > 0 && <div className="flex justify-between border-t pt-1 font-semibold"><span>TOTAL</span><span>{money(totalR, s.currency)}</span></div>}
+          <div className="flex justify-between"><span>Payé</span><span>{money(paidR, s.currency)}</span></div>
+          <div className="flex justify-between font-semibold"><span>Solde</span><span>{money(balR, s.currency)}</span></div>
           <div className="text-xs text-neutral-500">Taux de la commande : 1 USD = {s.rate} HTG</div>
-          {s.deliveryFee?.amount > 0 && <div className="flex justify-between border-t border-dashed pt-1"><span>Livraison{s.deliveryFee.courierName ? ` (${s.deliveryFee.courierName})` : ''}</span><span>{money(s.deliveryFee.amount, s.deliveryFee.currency)}</span></div>}
-          {s.deliveryFee?.amount > 0 && <div className="text-[10px] text-neutral-500">Frais de livraison encaissés à part (non inclus dans le net).</div>}
         </div>
         {doc === 'recu' && (s.payments || []).filter((p) => p.status !== 'annule').length > 0 && (
           <div className="mt-4 text-sm"><div className="mb-1 font-medium">Paiements</div>
-            {s.payments.filter((p) => p.status !== 'annule').map((p) => <div key={p.id}>{fdate(p.date)} — {p.type === 'refund' ? 'Remboursement' : 'Paiement'} {money(p.amount, p.currency)} ({p.method}, taux {p.rate}){p.tendered > 0 && p.change && <div className="text-xs text-neutral-600">Reçu du client : {money(p.tendered, p.currency)} · Monnaie rendue : {money(p.change.amount, p.change.currency)}</div>}</div>)}
+            {s.payments.filter((p) => p.status !== 'annule').map((p) => <div key={p.id}>{fdate(p.date)} — {p.type === 'refund' ? 'Remboursement' : 'Paiement'} {money(p.amount, p.currency)}{p.feeIncluded && ' + livraison'} ({p.method}, taux {p.rate}){p.tendered > 0 && p.change && <div className="text-xs text-neutral-600">Reçu du client : {money(p.tendered, p.currency)} · Monnaie rendue : {money(p.change.amount, p.change.currency)}</div>}</div>)}
           </div>
         )}
         <div className="mt-6 text-center text-xs text-neutral-500">{co.footer}</div>
