@@ -33,6 +33,7 @@ const loaders = {
   Receivables: () => import('./pages/Receivables.jsx'),
   Cash: () => import('./pages/Cash.jsx'),
   Couriers: () => import('./pages/Couriers.jsx'),
+  Delivery: () => import('./pages/Delivery.jsx'),
   Inventory: () => import('./pages/Inventory.jsx'),
   Messages: () => import('./pages/Messages.jsx'),
   Bundles: () => import('./pages/Bundles.jsx'),
@@ -68,6 +69,7 @@ const Security = page('Security')
 const Receivables = page('Receivables')
 const Cash = page('Cash')
 const Couriers = page('Couriers')
+const Delivery = page('Delivery')
 const Inventory = page('Inventory')
 const Messages = page('Messages')
 const Fund = page('Fund')
@@ -99,6 +101,7 @@ function PageLoading() {
 
 const GROUPS = [
   { title: 'Activité', items: [
+    { to: '/livraison', label: 'Mes livraisons', icon: 'package', perm: ['delivery.confirm'] },
     { to: '/', label: 'Tableau de bord', icon: 'home', end: true, perm: ['dashboard.read'] },
     { to: '/messages', label: 'Messages', icon: 'chat', perm: ['messages.use'] },
     { to: '/ventes', label: 'Ventes', icon: 'receipt', perm: ['sales.write', 'sales.pay', 'finance.read'] },
@@ -153,7 +156,7 @@ export default function App() {
   useWedgeScanner((code) => {
     const sale = findSaleByCode(code, app.D.sales)
     if (sale) { navigate(`/ventes/${sale.id}`); app.notify(`✓ Vente ${sale.number}`) }
-  }, !!app.profile)
+  }, !!app.profile && app.profile.role !== 'livreur')
   const theme = useTheme()
 
   // Accès aux pages : même règle que le menu (autorisations du compte). Une page non autorisée renvoie vers la première page permise.
@@ -211,7 +214,7 @@ export default function App() {
   const flat = groups.flatMap((g) => g.items)
   const has = (to) => flat.find((n) => n.to === to)
   const canSell = app.can('sales.write')
-  const bottom = ['/', '/stock', '/projets', '/ventes'].map(has).filter(Boolean).slice(0, canSell ? 2 : 4)
+  const bottom = ['/livraison', '/', '/stock', '/projets', '/ventes'].map(has).filter(Boolean).slice(0, canSell ? 2 : 4)
   const bottomR = ['/projets', '/ventes'].map(has).filter(Boolean).slice(0, 2)
   const bottomL = canSell ? ['/', '/stock'].map(has).filter(Boolean) : bottom
 
@@ -309,6 +312,7 @@ export default function App() {
             <Route path="/creances" element={<Receivables />} />
             <Route path="/caisse" element={<Cash />} />
             <Route path="/livreurs" element={<Couriers />} />
+            <Route path="/livraison" element={<Delivery />} />
             <Route path="/inventaire" element={<Inventory />} />
             <Route path="/materiel" element={<Hardware />} />
             <Route path="/ventes/:id/colis" element={<ParcelLabel />} />
