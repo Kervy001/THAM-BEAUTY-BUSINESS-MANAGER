@@ -22,12 +22,13 @@ export default function NotificationBell({ className = '', light = false }) {
   const low = app.settings.lowStock ?? 3
   const lowRows = useMemo(() => (canStock ? lowStockRows(app.D, low) : []), [app.D, low, canStock])
   const lowSig = lowRows.map((r) => `${r.key}:${r.expected}`).join(',')
-  if (!app.isAdmin && !canStock) return null
-  const unread = (app.isAdmin ? app.unreadNotifs : 0) + (lowRows.length && lowSig !== lowSeen ? lowRows.length : 0)
+  const canDel = !!app.canSeeDelivery
+  if (!app.isAdmin && !canStock && !canDel) return null
+  const unread = (app.isAdmin ? app.unreadNotifs : 0) + (canDel ? app.unreadDelivery : 0) + (lowRows.length && lowSig !== lowSeen ? lowRows.length : 0)
   const show = () => {
     setSeen(read(`tb-notif-seen-${uid}`))
     setOpen(true)
-    if (app.isAdmin) app.markNotifsSeen()
+    if (app.isAdmin || canDel) app.markNotifsSeen()
     write(`tb-low-seen-${uid}`, lowSig)
     setLowSeen(lowSig)
   }
@@ -40,13 +41,33 @@ export default function NotificationBell({ className = '', light = false }) {
       {open && (
         <Modal title="Alertes" onClose={() => setOpen(false)}>
           <div className="space-y-4">
-            {app.isAdmin && perm === 'default' && (
+            {(app.isAdmin || canDel) && perm === 'default' && (
               <div className="rounded-xl border border-gold-300 bg-gold-100/50 p-3 text-sm">
-                Recevez aussi une alerte système à chaque vente (tant que l'application reste ouverte, même en arrière-plan).
+                Recevez aussi une alerte système à chaque vente ou livraison (tant que l'application reste ouverte, même en arrière-plan).
                 <button className="btn-gold btn-sm mt-2 w-full" onClick={async () => setPerm(await askSystemNotify())}>Activer les alertes sur cet appareil</button>
               </div>
             )}
-            {app.isAdmin && perm === 'denied' && <p className="text-xs text-neutral-500">Les alertes système sont bloquées dans les réglages du navigateur ; vous recevez quand même le bandeau dans l'application.</p>}
+            {(app.isAdmin || canDel) && perm === 'denied' && <p className="text-xs text-neutral-500">Les alertes système sont bloquées dans les réglages du navigateur ; vous recevez quand même le bandeau dans l'application.</p>}
+
+            {canDel && (
+              <section>
+                <h3 className="mb-1.5 text-sm font-semibold">Livraisons</h3>
+                {!app.dAlerts.length ? <p className="py-2 text-sm text-neutral-500">Aucune confirmation de livraison pour le moment.</p> : (
+                  <div className="divide-y divide-line/70 overflow-hidden rounded-xl ring-1 ring-line">
+                    {app.dAlerts.slice(0, 30).map((n) => (
+                      <Link key={n.id} to={`/ventes/${n.saleId}`} onClick={() => setOpen(false)} className="flex items-start gap-3 px-3 py-2.5 text-sm hover:bg-paper">
+                        <span className={'mt-1.5 h-2 w-2 shrink-0 rounded-full ' + (n.byId !== uid && (n.at || '') > seen ? 'bg-blush-500' : 'bg-transparent')} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-1.5 font-medium">{n.number} <Badge tone={n.status === 'livre' ? 'green' : n.status === 'echoue' ? 'red' : 'amber'}>{n.status === 'livre' ? 'Livré' : n.status === 'echoue' ? 'Échec' : 'À vérifier'}</Badge></span>
+                          <span className="block text-xs text-neutral-500">Livreur : <b>{n.courierName || '—'}</b>{n.customerName ? ` · ${n.customerName}` : ''}{n.locationName ? ` · ${n.locationName}` : ''}{n.reasonLabel ? ` · ${n.reasonLabel}` : ''}</span>
+                          <span className="block text-[11px] text-neutral-400">{fdt(n.at)}</span>
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Stock bas / rupture {lowRows.length > 0 && <span className="font-normal text-neutral-500">({lowRows.length})</span>}</h3>
