@@ -4,7 +4,7 @@ import { NumberInput, Select } from './ui.jsx'
 
 // Espèces : montant remis par le client → monnaie à rendre. La devise de la monnaie suit celle du paiement (modifiable par le vendeur) ;
 // le montant calculé se met à jour tout seul, mais chaque vendeur peut le corriger (la correction est notée sur le paiement).
-export default function CashChange({ value, onChange, amount, currency, rate }) {
+export default function CashChange({ value, onChange, amount, currency, rate, noTendered }) {
   const cc = value.changeCur || currency
   const auto = changeFor(value.tendered, amount, currency, rate, cc)
   const shown = value.changeAmt != null && value.changeAmt !== '' ? { amount: Number(value.changeAmt) || 0, currency: cc } : auto
@@ -12,7 +12,7 @@ export default function CashChange({ value, onChange, amount, currency, rate }) 
   return (
     <div className="space-y-2 rounded-xl bg-paper p-3 ring-1 ring-line">
       <div className="grid grid-cols-2 gap-3">
-        <NumberInput label={`Montant remis par le client (${currency})`} value={value.tendered} onChange={(v) => onChange({ ...value, tendered: v, changeAmt: null })} />
+        {!noTendered && <NumberInput label={`Montant remis par le client (${currency})`} value={value.tendered} onChange={(v) => onChange({ ...value, tendered: v, changeAmt: null })} />}
         <Select label="Monnaie rendue en" value={cc} onChange={(v) => onChange({ ...value, changeCur: v, changeAmt: null })} options={['USD', 'HTG']} />
       </div>
       {short && <div className="text-xs text-red-700">Le client remet moins que le montant du paiement.</div>}
