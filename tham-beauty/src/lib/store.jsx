@@ -115,7 +115,7 @@ export function AppProvider({ children }) {
   // (filtre côté serveur, une fois l'administrateur a « préparé l'isolation » dans Réglages → settings.locMigrated).
   const SCOPED = ['sales', 'expenses', 'inventories']
   const scopeIds = (() => {
-    if (!profile || profile.role === 'admin' || can(profile, 'locations.all')) return null
+    if (!profile || profile.role === 'admin' || profile.role === 'livreur' || can(profile, 'locations.all')) return null
     const ids = profile.locationIds?.length ? profile.locationIds : profile.locationId ? [profile.locationId] : []
     return ids.length ? ids : null
   })()
@@ -144,6 +144,13 @@ export function AppProvider({ children }) {
         if (!s.exists() && s.metadata.fromCache) return // pas encore de réponse du serveur
         setSettings(s.exists() ? mergeSettings(s.data()) : null); setSettingsReady(true); track('settings', s)
       }, () => setSettingsReady(true)))
+    if (profile.role === 'livreur') {
+      // Compte livreur : il ne charge que SES livraisons (filtre vérifié aussi par les règles de sécurité)
+      unsubs.push(onSnapshot(query(collection(db, 'sales'), where('deliveryFee.courierId', '==', profile.courierId || '__aucun__')), { includeMetadataChanges: true },
+        (snap) => { loaded.current.sales = true; setData((d) => ({ ...d, sales: snap.docs.map((x) => ({ id: x.id, ...x.data() })) })); track('sales', snap) },
+        () => setData((d) => ({ ...d, sales: [] }))))
+      return () => unsubs.forEach((u) => u())
+    }
     CORE.filter((c) => !(scoped && SCOPED.includes(c))).forEach(listen)
     const t = setTimeout(() => {
       LATER.filter((c) => !(scoped && SCOPED.includes(c))).forEach(listen)
@@ -159,7 +166,7 @@ export function AppProvider({ children }) {
       }
     }, 1200)
     return () => { clearTimeout(t); unsubs.forEach((u) => u()) }
-  }, [active, profile?.role, scoped])
+  }, [active, profile?.role, profile?.courierId, scoped])
 
   useEffect(() => {
     if (!active || !scoped || !settingsReady) return
@@ -349,6 +356,51 @@ export function AppProvider({ children }) {
       itemCount: (sale.lines || []).reduce((t, l) => t + (Number(l.qty) || 0), 0), byId: authUser?.uid || '', byName: profile?.name || '', at: nowIso()
     }).catch(() => {})
   }, [save, authUser, profile])
+
+  // ---------- Alertes de livraison (livreur → administrateurs + équipe du magasin concerné) ----------
+  // Le livreur crée un document `deliveryAlerts` à chaque confirmation ; les administrateurs et les vendeurs du même magasin le reçoivent
+  // en direct (bandeau + bip + notification système). Ce qui arrive pendant que l'application est fermée est annoncé à l'ouverture suivante.
+  const [dAlerts, setDAlerts] = useState([])
+  const canSeeDelivery = active && profile?.role !== 'livreur' && (profile?.role === 'admin' || can(profile, 'sales.write') || can(profile, 'sales.pay'))
+  const DLABEL = { livre: 'Livraison réussie', echoue: 'Livraison échouée', verifier: 'Livraison à vérifier' }
+  useEffect(() => {
+    if (!canSeeDelivery) { setDAlerts([]); return }
+    const mine = authUser?.uid
+    const colRef = collection(db, 'deliveryAlerts')
+    const q = profile.role === 'admin' || !scopeIds ? query(colRef, orderBy('at', 'desc'), limit(60)) : query(colRef, where('locationId', 'in', scopeIds.slice(0, 30)))
+    let first = true
+    const startedMs = Date.now()
+    let seen = ''
+    try { seen = localStorage.getItem(`tb-notif-seen-${mine || ''}`) || '' } catch { /* rien */ }
+    return onSnapshot(q, (snap) => {
+      const list = snap.docs.map((x) => ({ id: x.id, ...x.data() })).sort((a, b) => (b.at || '').localeCompare(a.at || '')).slice(0, 60)
+      setDAlerts(list)
+      if (first) {
+        first = false
+        const missed = list.filter((n) => n.byId !== mine && (n.at || '') > seen).length
+        if (missed > 0) notify(`${missed} mise(s) à jour de livraison depuis votre dernière visite (cloche).`, 'warn')
+        return
+      }
+      snap.docChanges().forEach((ch) => {
+        if (ch.type !== 'added' || ch.doc.metadata.hasPendingWrites) return
+        const n = ch.doc.data()
+        if (n.byId === mine || Date.parse(n.at || '') < startedMs - 30000) return
+        const text = `${DLABEL[n.status] || 'Livraison'} ${n.number || ''} · ${n.courierName || 'livreur'}${n.customerName ? ' · ' + n.customerName : ''}${n.locationName ? ' · ' + n.locationName : ''}${n.status === 'echoue' && n.reasonLabel ? ' — ' + n.reasonLabel : ''}`
+        notify(text, n.status === 'livre' ? 'ok' : 'warn')
+        beep()
+        systemNotify('THAM BEAUTY — livraison', text, 'tb-delivery')
+      })
+    }, () => {})
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canSeeDelivery, authUser?.uid, scopeKey, profile?.role])
+  const unreadDelivery = useMemo(() => dAlerts.filter((n) => n.byId !== authUser?.uid && (n.at || '') > seenAt).length, [dAlerts, seenAt, authUser?.uid])
+  const pushDeliveryAlert = useCallback((sale, id, status, extra = {}) => {
+    const loc = (locations || []).find((l) => l.id === sale.locationId)
+    return save('deliveryAlerts', null, {
+      saleId: id, number: sale.number, customerName: sale.customerName || '', status, locationId: sale.locationId || '', locationName: loc?.name || '',
+      courierId: profile?.courierId || '', courierName: profile?.name || '', byId: authUser?.uid || '', byName: profile?.name || '', at: nowIso(), ...extra
+    })
+  }, [save, authUser, profile, locations])
 
   // ---------- Sauvegarde / restauration (administrateur) ----------
   const BACKUP_COLS = ['products', 'suppliers', 'customers', 'projects', 'expenses', 'sales', 'rateHistory', 'inventories', 'cashClosings', 'bundles', 'fundMoves', 'partnerMoves']
@@ -568,7 +620,7 @@ export function AppProvider({ children }) {
   const value = {
     authUser, profile, active, settings: settings || DEFAULT_SETTINGS, settingsExists: !!settings, settingsReady, ref, rate, online, hasPending, toasts,
     D, costing, audit, save, saveSettings, write, notify, logAudit, nextNumber, isAdmin,
-    verifyPassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
+    verifyPassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, dAlerts, unreadDelivery, pushDeliveryAlert, canSeeDelivery, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
     can: (p) => can(profile, p),
     logout: () => { try { localStorage.removeItem(`tb-profile-${authUser?.uid}`) } catch { /* rien */ } return signOut(auth) }
   }

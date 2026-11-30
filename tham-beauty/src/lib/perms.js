@@ -24,7 +24,8 @@ export const PERMS = {
   'rates.write': 'Modifier le taux de change',
   'settings.manage': 'Modifier les paramètres',
   'locations.all': 'Voir tous les magasins (sinon seulement ceux attribués)',
-  'users.manage': 'Gérer les utilisateurs'
+  'users.manage': 'Gérer les utilisateurs',
+  'delivery.confirm': 'Livreur : confirmer ses livraisons (scanner le reçu)'
 }
 
 export const ROLES = {
@@ -33,6 +34,7 @@ export const ROLES = {
     label: 'Employé commercial',
     perms: ['sales.write', 'sales.pay', 'customers.write', 'customers.read', 'stock.read', 'dashboard.read', 'messages.use', 'receivables.read', 'cash.close']
   },
+  livreur: { label: 'Livreur', perms: ['delivery.confirm'] },
   stock: { label: 'Gestionnaire des stocks', perms: ['stock.read', 'stock.write', 'dashboard.read', 'messages.use'] },
   comptable: {
     label: 'Comptable / gestionnaire financier',
