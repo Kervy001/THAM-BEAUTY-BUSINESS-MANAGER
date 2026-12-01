@@ -1,0 +1,16 @@
+# THAM BEAUTY — réglages pour Hostinger (renommer ce fichier en .htaccess dans le dossier public_html)
+# 1) Toujours en HTTPS (obligatoire pour l'application installable, la caméra et le Bluetooth)
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# 2) Les fichiers qui décident de la version ne doivent jamais rester en cache : sinon la mise à jour n'arrive pas chez les vendeurs
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|sw\.js|registerSW\.js|manifest\.webmanifest|workbox-.*\.js)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+AddType application/manifest+json .webmanifest
