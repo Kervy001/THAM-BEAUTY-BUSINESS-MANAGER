@@ -1,30 +1,58 @@
 <?php
-// Appelé par l'appli du livreur juste après sa confirmation. Le serveur relit la vente avec le jeton du livreur (règles Firestore),
+// Appelé par l'appli (livreur après confirmation, vendeur après une vente). Le serveur relit la vente avec le jeton du livreur (règles Firestore),
 // puis réveille les téléphones des administrateurs et de l'équipe du magasin concerné.
 require __DIR__ . '/lib.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') out(['error' => 'POST'], 405);
 [$b, $uid, $tok] = require_user();
+function money_txt($n, $cur) { return number_format((float) $n, $cur === 'HTG' ? 0 : 2, '.', ',') . ' ' . $cur; }
+function clean_txt($v, $n = 60) { return mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string) $v))), 0, $n); }
 $saleId = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($b['saleId'] ?? ''));
 if ($saleId === '') out(['error' => 'saleId'], 400);
+$kind = ($b['kind'] ?? 'delivery') === 'sale' ? 'sale' : 'delivery';
 $s = fs_get('sales/' . $saleId, $tok);
-$r = $s['deliveryResult'] ?? null;
-if (!$s || !is_array($r) || ($r['byId'] ?? '') !== $uid) out(['error' => 'Livraison introuvable'], 404);
-$status = $r['status'] ?? '';
-if (!in_array($status, ['livre', 'echoue', 'verifier'])) out(['error' => 'statut'], 400);
-$stamp = $saleId . '_' . $status . '_' . substr(hash('sha256', (string) ($r['at'] ?? '')), 0, 8);
+if (!$s) out(['error' => 'Vente introuvable'], 404);
+$loc = $s['locationId'] ?? '';
+$locName = clean_txt($b['locationName'] ?? '', 40);
+$customer = clean_txt($s['customerName'] ?? '', 40);
+if ($kind === 'sale') {
+  // Nouvelle vente : seul le vendeur qui l'a créée (vente de moins de 10 min) peut déclencher l'alerte ; les administrateurs la reçoivent
+  if (($s['sellerId'] ?? '') !== $uid) out(['error' => 'Vente introuvable'], 404);
+  $created = strtotime((string) ($s['createdAtIso'] ?? '')) ?: 0;
+  if ($created < time() - 600) out(['error' => 'Vente trop ancienne'], 400);
+  $stamp = $saleId . '_sale';
+  $cur = in_array($s['currency'] ?? '', ['USD', 'HTG']) ? $s['currency'] : 'HTG';
+  $total = max(0, (float) ($b['total'] ?? 0));
+  $items = 0; foreach (($s['lines'] ?? []) as $l) $items += (float) ($l['qty'] ?? 0);
+  $items = (int) round($items);
+  $msg = ['kind' => 'sale', 'tag' => 'tb-sale', 'total' => $total, 'currency' => $cur, 'title' => '💰 Nouvelle vente · ' . money_txt($total, $cur),
+    'body' => ($s['number'] ?? '') . ' · ' . $customer . "\nVendeur : " . clean_txt($s['sellerName'] ?? '', 30) . ($locName ? ' · Magasin : ' . $locName : '') . ' · ' . $items . ' article' . ($items > 1 ? 's' : ''),
+    'url' => './#/ventes/' . $saleId, 'at' => time()];
+} else {
+  $r = $s['deliveryResult'] ?? null;
+  if (!is_array($r) || ($r['byId'] ?? '') !== $uid) out(['error' => 'Livraison introuvable'], 404);
+  $status = $r['status'] ?? '';
+  if (!in_array($status, ['livre', 'echoue', 'verifier'])) out(['error' => 'statut'], 400);
+  $stamp = $saleId . '_' . $status . '_' . substr(hash('sha256', (string) ($r['at'] ?? '')), 0, 8);
+  $num = $s['number'] ?? '';
+  $who = clean_txt($r['byName'] ?? 'livreur', 30);
+  if ($status === 'livre') { $title = '✅ Livraison réussie · ' . $num; $body = $customer . ' · par ' . $who . ($locName ? ' · ' . $locName : ''); }
+  elseif ($status === 'echoue') { $title = '❌ Livraison échouée · ' . $num; $body = $customer . ' · ' . clean_txt($r['reasonLabel'] ?? 'échec', 50) . ' · par ' . $who; }
+  else {
+    $c = $r['collected'] ?? []; $e = $r['expected'] ?? [];
+    $title = '⚠️ Livraison à vérifier · ' . $num;
+    $body = $who . ' a remis ' . money_txt($c['amount'] ?? 0, ($c['currency'] ?? 'HTG') === 'USD' ? 'USD' : 'HTG') . ' sur ' . money_txt($e['amount'] ?? 0, ($e['currency'] ?? 'HTG') === 'USD' ? 'USD' : 'HTG') . ' · ' . $customer;
+  }
+  $msg = ['kind' => 'delivery', 'tag' => 'tb-delivery', 'title' => $title, 'body' => $body, 'url' => './#/ventes/' . $saleId, 'at' => time()];
+}
 $dup = false;
 store_update('done', function ($d) use ($stamp, &$dup) { if (isset($d[$stamp])) { $dup = true; return $d; } $d[$stamp] = time(); foreach ($d as $k => $t) if ($t < time() - 7 * 86400) unset($d[$k]); return $d; });
 if ($dup) out(['ok' => true, 'duplicate' => true]);
-$label = ['livre' => 'Livraison réussie', 'echoue' => 'Livraison échouée', 'verifier' => 'Livraison à vérifier'][$status];
-$who = $r['byName'] ?? 'livreur';
-$text = trim(($s['number'] ?? '') . ' · ' . ($s['customerName'] ?? '') . ' · par ' . $who . ($status === 'echoue' && !empty($r['reasonLabel']) ? ' — ' . $r['reasonLabel'] : ''));
-$msg = ['title' => 'THAM BEAUTY — ' . $label, 'body' => $text, 'url' => './#/ventes/' . $saleId, 'at' => time()];
-$loc = $s['locationId'] ?? '';
 $sent = 0; $dead = [];
 foreach (store_read('subs') as $key => $sub) {
-  if (($sub['uid'] ?? '') === $uid || empty($sub['sales'])) continue;
-  if (empty($sub['all']) && !in_array($loc, $sub['locs'] ?? [])) continue;
-  store_update('q_' . $key, function ($q) use ($msg) { $q[] = $msg; return array_slice($q, -5); });
+  if (($sub['uid'] ?? '') === $uid) continue;
+  if ($kind === 'sale') { if (($sub['role'] ?? '') !== 'admin') continue; }
+  else { if (empty($sub['sales'])) continue; if (empty($sub['all']) && !in_array($loc, $sub['locs'] ?? [])) continue; }
+  store_update('q_' . $key, function ($q) use ($msg) { $q[] = $msg; return array_slice($q, -8); });
   $code = send_push($sub['endpoint']);
   if ($code >= 200 && $code < 300) $sent++; elseif ($code === 404 || $code === 410) $dead[] = $key;
 }
