@@ -10,7 +10,7 @@ self.addEventListener('push', (e) => {
         if (r.ok) d = Object.assign(d, await r.json())
       }
     } catch (_) { /* notification générique */ }
-    await self.registration.showNotification(d.title, { body: d.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'tb-delivery', renotify: true, data: { url: d.url || './' } })
+    await self.registration.showNotification(d.title, { body: d.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'tb-sale', renotify: true, vibrate: [120, 60, 120], timestamp: Date.now(), data: { url: d.url || './' } })
   })())
 })
 self.addEventListener('notificationclick', (e) => {
