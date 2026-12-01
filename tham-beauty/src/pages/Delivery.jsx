@@ -10,6 +10,7 @@ import CashChange, { changeFields, emptyChange } from '../components/CashChange.
 import Scanner from '../components/Scanner.jsx'
 import Icon from '../components/Icon.jsx'
 import { useWedgeScanner, wedgeNotify } from '../lib/wedge.js'
+import { pushDelivery } from '../lib/push.js'
 
 const TONE = { attente: 'amber', livre: 'green', echoue: 'red', verifier: 'amber' }
 const LABEL = { attente: 'À livrer', livre: 'Livré', echoue: 'Échec', verifier: 'À vérifier' }
@@ -109,6 +110,7 @@ function Confirm({ sale: s, onClose }) {
       }
       await app.save('sales', s.id, { deliveryResult: result, ...(result.status === 'livre' ? { delivery: 'livre' } : {}), ...(payment ? { payments: arrayUnion(payment) } : {}) }, 'livraison ' + alertStatus)
       app.pushDeliveryAlert(s, s.id, alertStatus, extra).catch(() => {})
+      pushDelivery(app.authUser, s.id) // réveille les téléphones fermés (admin + magasin)
       app.notify(alertStatus === 'livre' ? '✓ Livraison confirmée' : alertStatus === 'echoue' ? 'Échec enregistré' : 'Envoyé pour vérification')
       onClose()
     } catch (ex) { setErr(ex.message || 'Erreur') } finally { setBusy(false) }
