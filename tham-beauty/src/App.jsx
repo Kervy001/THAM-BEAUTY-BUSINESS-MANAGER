@@ -196,10 +196,11 @@ export default function App() {
 
   if (app.authUser === undefined || (app.authUser && app.profile === undefined) || (ready && !app.settingsReady)) {
     return (
-      <div className="grid min-h-screen place-items-center bg-ink p-6 text-center">
+      // Identique à l'écran de démarrage de index.html (même logo, même place) : on ne voit qu'UN seul écran de chargement, sans saut
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0b0b0d', textAlign: 'center', fontFamily: 'system-ui,sans-serif' }}>
         <div>
-          <Logo size={112} className="mx-auto animate-pulse" />
-          <div className="mt-4 text-sm text-gold-300">Chargement…</div>
+          <img src={`${import.meta.env.BASE_URL}logo-sm.webp`} width="96" height="96" alt="" style={{ borderRadius: '50%', animation: 'tb-pulse 1.4s ease-in-out infinite' }} />
+          <div style={{ marginTop: 14, fontSize: 13, color: '#d9b45f', letterSpacing: '.05em' }}>Chargement…</div>
           {!app.online && <div className="mt-2 max-w-xs text-xs text-neutral-400">Première connexion sur cet appareil : une connexion Internet est nécessaire.</div>}
         </div>
       </div>

@@ -221,6 +221,7 @@ main .card:nth-child(4) { animation-delay: .15s; } main .card:nth-child(5) { ani
   html:not(.dark) .th { background: #faf7fe; }
   html:not(.dark) tbody tr:hover { background: #faf5ff; }
 }
+@keyframes tb-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
 @keyframes mesh-drift { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
 
 /* ======================= PAGE DE CONNEXION ======================= */
@@ -261,3 +262,9 @@ main .card:nth-child(4) { animation-delay: .15s; } main .card:nth-child(5) { ani
 
 /* Étiquettes colorées : forcer l'impression des fonds et couleurs */
 .label-wrap, .label-wrap *, .label-edge, .label-edge *, .print-test-zone, .print-test-zone * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* Fluidité de la frappe : pendant qu'on écrit dans un champ, on arrête les animations de fond (elles redessinent tout l'écran à chaque image).
+   Sur les téléphones modestes (peu de mémoire / peu de cœurs), on coupe aussi les animations de fond et les flous coûteux en permanence. */
+html.typing body::before, html.typing .lg-mesh::before, html.typing .lg-ico, html.typing .lg-btn::after, html.typing .float-soft, html.typing .fab-pulse { animation: none !important; }
+html.perf-lite body::before, html.perf-lite .lg-mesh::before, html.perf-lite .lg-ico, html.perf-lite .float-soft, html.perf-lite .fab-pulse { animation: none !important; }
+html.perf-lite .card, html.perf-lite aside, html.perf-lite header.sticky, html.perf-lite nav.fixed, html.perf-lite .lg-card, html.perf-lite .lg-ico, html.perf-lite .lg-field { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }

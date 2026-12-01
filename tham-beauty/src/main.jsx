@@ -29,6 +29,15 @@ registerSW({
 window.addEventListener('vite:preloadError', (e) => { if (reloadOnce()) e.preventDefault() })
 window.addEventListener('load', () => setTimeout(() => { try { sessionStorage.removeItem('tb-reloaded') } catch { /* rien */ } }, 8000))
 
+// Téléphone modeste (≤ 4 Go de mémoire ou ≤ 4 cœurs) : mode léger (moins d'animations et de flous) pour une saisie et un défilement fluides
+try {
+  const lite = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
+  if (lite) document.documentElement.classList.add('perf-lite')
+  const root = document.documentElement
+  document.addEventListener('focusin', (e) => { if (e.target?.matches?.('input,textarea,select')) root.classList.add('typing') })
+  document.addEventListener('focusout', () => root.classList.remove('typing'))
+} catch { /* rien */ }
+
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <HashRouter>
