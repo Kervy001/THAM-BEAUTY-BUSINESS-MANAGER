@@ -117,7 +117,7 @@ const GROUPS = [
     { to: '/fournisseurs', label: 'Fournisseurs', icon: 'truck', perm: ['suppliers.write', 'projects.write', 'payments.write', 'finance.read'] },
     { to: '/inventaire', label: 'Inventaire', icon: 'layers', perm: ['stock.write'] },
     { to: '/pertes', label: 'Pertes de stock', icon: 'trash', perm: ['stock.write'] },
-    { to: '/materiel', label: 'Scanner & imprimante', icon: 'printer' },
+    { to: '/materiel', label: 'Scanner & imprimante', icon: 'printer', noCourier: true },
     { to: '/produits', label: 'Produits', icon: 'tag', perm: ['products.write', 'stock.read', 'sales.write', 'projects.write'] },
     { to: '/depenses', label: 'Dépenses', icon: 'wallet', perm: ['expenses.write', 'finance.read'] }
   ] },
@@ -161,7 +161,7 @@ export default function App() {
 
   // Accès aux pages : même règle que le menu (autorisations du compte). Une page non autorisée renvoie vers la première page permise.
   const navItems = GROUPS.flatMap((g) => g.items)
-  const allowed = (it) => (it.adminOnly ? app.isAdmin : !it.perm || app.isAdmin || it.perm.some((p) => app.can(p)))
+  const allowed = (it) => (it.noCourier && app.profile?.role === 'livreur' ? false : it.adminOnly ? app.isAdmin : !it.perm || app.isAdmin || it.perm.some((p) => app.can(p)))
   const hit = navItems.find((it) => (it.to === '/' ? loc.pathname === '/' : loc.pathname === it.to || loc.pathname.startsWith(it.to + '/')))
   const pageBlocked = !!app.profile && !!hit && !allowed(hit)
   const homeTo = (navItems.find(allowed) || { to: '/securite' }).to
