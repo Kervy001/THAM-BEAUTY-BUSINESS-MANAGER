@@ -1,0 +1,43 @@
+name: Deplwaye sou Hostinger
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: hostinger
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+    defaults:
+      run:
+        working-directory: tham-beauty
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tham-beauty/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cp hostinger/htaccess.txt dist/.htaccess
+      - name: Kenbe dosye dist la pou telechajman manyèl
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-hostinger
+          path: tham-beauty/dist/
+          include-hidden-files: true
+          retention-days: 14
+      - name: Voye fichye yo sou Hostinger (FTP)
+        if: env.FTP_SERVER != ''
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: tham-beauty/dist/
+          server-dir: ${{ secrets.FTP_DIR }}
