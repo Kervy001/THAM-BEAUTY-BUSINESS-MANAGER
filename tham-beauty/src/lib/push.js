@@ -39,6 +39,12 @@ export async function disablePush(authUser) {
   await sub.unsubscribe()
 }
 
+// Appelé par le vendeur après une vente : les administrateurs reçoivent l'alerte, même application fermée
+export function pushSale(authUser, saleId, total, locationName = '') {
+  if (!authUser?.getIdToken) return Promise.resolve()
+  return post('notify.php', authUser, { kind: 'sale', saleId, total: Math.round((Number(total) || 0) * 100) / 100, locationName }).catch(() => {})
+}
+
 // Appelé par le livreur après sa confirmation (au mieux : si le téléphone est hors ligne, l'alerte dans l'appli reste le filet de sécurité)
 export function pushDelivery(authUser, saleId) {
   if (!authUser?.getIdToken) return Promise.resolve()
