@@ -44,6 +44,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: 'index.html',
+        importScripts: ['push-sw.js'], // réception des notifications push (app fermée)
         cleanupOutdatedCaches: true, // supprime les anciens fichiers à chaque mise à jour
         skipWaiting: true, // la nouvelle version prend la place tout de suite
         clientsClaim: true,
