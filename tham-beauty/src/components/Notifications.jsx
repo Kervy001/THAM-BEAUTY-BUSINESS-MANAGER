@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../lib/store.jsx'
 import { askSystemNotify, systemNotifyState } from '../lib/alerts.js'
 import { lowStockRows } from '../lib/stockRows.js'
 import { fdt, money } from '../lib/util.js'
+import { disablePush, enablePush, pushIsOn, pushSupported } from '../lib/push.js'
 import Icon from './Icon.jsx'
 import { Badge, Modal } from './ui.jsx'
 
@@ -23,6 +24,10 @@ export default function NotificationBell({ className = '', light = false }) {
   const lowRows = useMemo(() => (canStock ? lowStockRows(app.D, low) : []), [app.D, low, canStock])
   const lowSig = lowRows.map((r) => `${r.key}:${r.expected}`).join(',')
   const canDel = !!app.canSeeDelivery
+  const [pushOn, setPushOn] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushErr, setPushErr] = useState('')
+  useEffect(() => { if (open && canDel) pushIsOn().then(setPushOn) }, [open, canDel])
   if (!app.isAdmin && !canStock && !canDel) return null
   const unread = (app.isAdmin ? app.unreadNotifs : 0) + (canDel ? app.unreadDelivery : 0) + (lowRows.length && lowSig !== lowSeen ? lowRows.length : 0)
   const show = () => {
@@ -45,6 +50,18 @@ export default function NotificationBell({ className = '', light = false }) {
               <div className="rounded-xl border border-gold-300 bg-gold-100/50 p-3 text-sm">
                 Recevez aussi une alerte système à chaque vente ou livraison (tant que l'application reste ouverte, même en arrière-plan).
                 <button className="btn-gold btn-sm mt-2 w-full" onClick={async () => setPerm(await askSystemNotify())}>Activer les alertes sur cet appareil</button>
+              </div>
+            )}
+            {canDel && pushSupported() && (
+              <div className="rounded-xl border border-line p-3 text-sm">
+                <div className="font-medium">Alertes même application fermée {pushOn && <Badge tone="green">Activées</Badge>}</div>
+                <div className="mt-0.5 text-xs text-neutral-500">Votre téléphone sonne dès qu'une livraison est confirmée. Sur iPhone : installez d'abord l'app sur l'écran d'accueil.</div>
+                <button className={'btn-sm mt-2 w-full ' + (pushOn ? 'btn-ghost' : 'btn-gold')} disabled={pushBusy} onClick={async () => {
+                  setPushBusy(true); setPushErr('')
+                  try { if (pushOn) { await disablePush(app.authUser); setPushOn(false) } else { await enablePush(app.authUser); setPushOn(true) } } catch (ex) { setPushErr(ex.message || 'Erreur') }
+                  setPushBusy(false)
+                }}>{pushBusy ? '…' : pushOn ? 'Désactiver sur cet appareil' : 'Activer sur cet appareil'}</button>
+                {pushErr && <div className="mt-1 text-xs text-red-700">{pushErr}</div>}
               </div>
             )}
             {(app.isAdmin || canDel) && perm === 'denied' && <p className="text-xs text-neutral-500">Les alertes système sont bloquées dans les réglages du navigateur ; vous recevez quand même le bandeau dans l'application.</p>}
