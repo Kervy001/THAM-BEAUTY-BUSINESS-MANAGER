@@ -98,6 +98,8 @@ function receiptLines(m, cols) {
   const sep = () => L('-'.repeat(cols))
   sep()
   if (m.customer) for (const r of wrap('Client : ' + m.customer, cols)) L(r)
+  if (m.customerAddress) for (const r of wrap('Adresse : ' + m.customerAddress, cols)) L(r)
+  if (m.customerPhone) for (const r of wrap('Tel : ' + m.customerPhone, cols)) L(r)
   if (m.seller) for (const r of wrap('Vendeur : ' + m.seller, cols)) L(r)
   sep()
   for (const l of m.lines || []) {

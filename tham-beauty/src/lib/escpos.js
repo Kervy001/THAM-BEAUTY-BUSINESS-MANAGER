@@ -76,6 +76,8 @@ export function receiptToEscpos(m, o = {}) {
   align(0)
   sep()
   if (m.customer) for (const r of wrap('Client : ' + m.customer, cols)) line(r)
+  if (m.customerAddress) for (const r of wrap('Adresse : ' + m.customerAddress, cols)) line(r)
+  if (m.customerPhone) for (const r of wrap('Tel : ' + m.customerPhone, cols)) line(r)
   if (m.seller) for (const r of wrap('Vendeur : ' + m.seller, cols)) line(r)
   sep()
   for (const l of m.lines || []) {
