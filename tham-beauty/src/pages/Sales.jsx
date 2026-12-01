@@ -446,7 +446,7 @@ export function SaleDetail() {
     const model = {
       company: { name: co.name, address: co.address, phone: co.phone }, docTitle: 'Reçu de paiement', number: s.number, date: fdate(s.date) + (saleTime(s) ? ' ' + saleTime(s) : ''), barcodeText: saleCode(s.number), barcodeLabel: s.number, customer: s.customerName, ...(showAddr ? { customerAddress: s.customerAddress || '', customerPhone: s.customerPhone || '' } : {}), seller: sellerOf(s),
       lines: r.lines.map((p) => ({ label: p.l.label, qty: p.qty, unit: m(p.l.unitPrice), total: m(p.net), disc: p.lineDisc + p.globalShare > 0 ? m(p.lineDisc + p.globalShare) : '', returned: p.l.qtyReturned > 0 ? p.l.qtyReturned : 0 })),
-      totals: [['Montant brut', m(r.gross)], ...(r.totalDiscount > 0 ? [['Réductions', '-' + m(r.totalDiscount)]] : []), ['Montant', m(r.net), feeS <= 0], ...(r.net !== r.netKept ? [['Après retours', m(r.netKept)]] : []), ...(feeS > 0 ? [['Livraison', m(feeS)], ['TOTAL', m(totalR), true]] : []), ['Payé', m(paidR)], ['Solde', m(balR), true]],
+      totals: [['Montant brut', m(r.gross)], ...(r.totalDiscount > 0 ? [['Réductions', '-' + m(r.totalDiscount)]] : []), ...(r.net !== r.netKept ? [['Après retours', m(r.netKept)]] : []), ...(feeS > 0 ? [['Livraison', m(feeS)]] : []), ['TOTAL', m(totalR), true], ['Payé', m(paidR), true], ['Solde', m(balR), true]],
       payments: (s.payments || []).filter((p) => p.status !== 'annule').map(payLine),
       note: `Taux : 1 USD = ${s.rate} HTG`, footer: co.footer
     }
@@ -625,11 +625,10 @@ export function SaleDetail() {
         <div className="mt-3 ml-auto max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span>Montant brut</span><span>{money(r.gross, s.currency)}</span></div>
           {r.totalDiscount > 0 && <div className="flex justify-between"><span>Réductions</span><span>-{money(r.totalDiscount, s.currency)}</span></div>}
-          <div className={`flex justify-between pt-1 ${feeS > 0 ? '' : 'border-t font-semibold'}`}><span>Montant</span><span>{money(r.net, s.currency)}</span></div>
           {r.net !== r.netKept && <div className="flex justify-between"><span>Après retours</span><span>{money(r.netKept, s.currency)}</span></div>}
           {feeS > 0 && <div className="flex justify-between"><span>Livraison{s.deliveryFee.courierName ? ` (${s.deliveryFee.courierName})` : ''}</span><span>{money(feeS, s.currency)}</span></div>}
-          {feeS > 0 && <div className="flex justify-between border-t pt-1 font-semibold"><span>TOTAL</span><span>{money(totalR, s.currency)}</span></div>}
-          <div className="flex justify-between"><span>Payé</span><span>{money(paidR, s.currency)}</span></div>
+          <div className="flex justify-between border-t pt-1 font-semibold"><span>TOTAL</span><span>{money(totalR, s.currency)}</span></div>
+          <div className="flex justify-between font-semibold"><span>Payé</span><span>{money(paidR, s.currency)}</span></div>
           <div className="flex justify-between font-semibold"><span>Solde</span><span>{money(balR, s.currency)}</span></div>
           <div className="text-xs text-neutral-500">Taux de la commande : 1 USD = {s.rate} HTG</div>
         </div>
