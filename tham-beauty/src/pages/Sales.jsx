@@ -391,6 +391,7 @@ export function SaleDetail() {
   const [dlg, setDlg] = useState(null) // 'request' | 'delete' | 'approve' | 'refuse' | 'edit'
   const nav = useNavigate()
   const [doc, setDoc] = useState('facture')
+  const [addrOn, setAddrOn] = useState(() => { try { return localStorage.getItem('tb-receipt-addr') !== '0' } catch { return true } })
   const [btBusy, setBtBusy] = useState(false)
   const [printFail, setPrintFail] = useState(null)
   const [feeDlg, setFeeDlg] = useState(false)
@@ -431,18 +432,22 @@ export function SaleDetail() {
   const feeS = s.deliveryFee?.amount > 0 ? round2(convert(s.deliveryFee.amount, s.deliveryFee.currency, s.currency, Number(s.rate) || app.rate)) : 0
   const feePaidR = feeS > 0 && (s.payments || []).some((p) => p.status !== 'annule' && p.type !== 'refund' && p.feeIncluded)
   const totalR = round2(r.net + feeS)
+  // Ce que le client a réellement remis : montant reçu (espèces) ou, sinon, paiement + livraison incluse
+  const givenOf = (p) => (p.tendered > 0 ? p.tendered : round2(p.amount + (p.feeIncluded && feeS > 0 ? convert(s.deliveryFee.amount, s.deliveryFee.currency, p.currency, Number(p.rate) || Number(s.rate) || app.rate) : 0)))
+  const payLine = (p) => p.type === 'refund' ? `${fdate(p.date)} - Remboursement ${money(p.amount, p.currency)} (${p.method})` : `${fdate(p.date)} - ${p.method} - Client a remis ${money(givenOf(p), p.currency)}` + (p.change?.amount > 0 ? `, monnaie rendue ${money(p.change.amount, p.change.currency)}` : '')
   const paidR = round2(r.paid + (feePaidR ? feeS : 0))
   const balR = round2(r.balance + (feeS > 0 && !feePaidR ? feeS : 0))
   const canPay = app.can('sales.pay')
+  const showAddr = addrOn && s.delivery !== 'retire' && !!(s.customerAddress || s.customerPhone) // adresse de livraison sur le reçu (case à cocher, retenue sur l'appareil)
   // Impression directe du reçu sur une imprimante thermique (ESC/POS) par Bluetooth ou câble USB, sans passer par la fenêtre d'impression
   // Impression intelligente du reçu : choisit le meilleur mode pour cet appareil, et propose des solutions si ça échoue
   function buildModel() {
     const m = (x) => money(x, s.currency)
     const model = {
-      company: { name: co.name, address: co.address, phone: co.phone }, docTitle: 'Reçu de paiement', number: s.number, date: fdate(s.date) + (saleTime(s) ? ' ' + saleTime(s) : ''), barcodeText: saleCode(s.number), barcodeLabel: s.number, customer: s.customerName, seller: sellerOf(s),
+      company: { name: co.name, address: co.address, phone: co.phone }, docTitle: 'Reçu de paiement', number: s.number, date: fdate(s.date) + (saleTime(s) ? ' ' + saleTime(s) : ''), barcodeText: saleCode(s.number), barcodeLabel: s.number, customer: s.customerName, ...(showAddr ? { customerAddress: s.customerAddress || '', customerPhone: s.customerPhone || '' } : {}), seller: sellerOf(s),
       lines: r.lines.map((p) => ({ label: p.l.label, qty: p.qty, unit: m(p.l.unitPrice), total: m(p.net), disc: p.lineDisc + p.globalShare > 0 ? m(p.lineDisc + p.globalShare) : '', returned: p.l.qtyReturned > 0 ? p.l.qtyReturned : 0 })),
-      totals: [['Montant brut', m(r.gross)], ...(r.totalDiscount > 0 ? [['Réductions', '-' + m(r.totalDiscount)]] : []), [feeS > 0 ? 'Sous-total articles' : 'Net', m(r.net), feeS <= 0], ...(r.net !== r.netKept ? [['Après retours', m(r.netKept)]] : []), ...(feeS > 0 ? [['Livraison', m(feeS)], ['TOTAL', m(totalR), true]] : []), ['Payé', m(paidR)], ['Solde', m(balR), true]],
-      payments: (s.payments || []).filter((p) => p.status !== 'annule').map((p) => `${fdate(p.date)} - ${p.type === 'refund' ? 'Remboursement' : 'Paiement'} ${money(p.amount, p.currency)} (${p.method})` + (p.tendered > 0 && p.change ? ` Reçu ${money(p.tendered, p.currency)}, monnaie rendue ${money(p.change.amount, p.change.currency)}` : '')),
+      totals: [['Montant brut', m(r.gross)], ...(r.totalDiscount > 0 ? [['Réductions', '-' + m(r.totalDiscount)]] : []), ['Montant', m(r.net), feeS <= 0], ...(r.net !== r.netKept ? [['Après retours', m(r.netKept)]] : []), ...(feeS > 0 ? [['Livraison', m(feeS)], ['TOTAL', m(totalR), true]] : []), ['Payé', m(paidR)], ['Solde', m(balR), true]],
+      payments: (s.payments || []).filter((p) => p.status !== 'annule').map(payLine),
       note: `Taux : 1 USD = ${s.rate} HTG`, footer: co.footer
     }
     return model
@@ -512,6 +517,7 @@ export function SaleDetail() {
     <>
       <div className="no-print mb-3 text-sm"><Link to="/ventes" className="text-neutral-500 underline">← Ventes</Link></div>
       <PageHeader title={`Vente ${s.number}`}>
+        {s.delivery !== 'retire' && <label className="no-print flex items-center gap-2 text-sm"><input type="checkbox" checked={addrOn} onChange={(e) => { setAddrOn(e.target.checked); try { localStorage.setItem('tb-receipt-addr', e.target.checked ? '1' : '0') } catch { /* rien */ } }} />Adresse de livraison sur le reçu</label>}
         <select className="input no-print !w-auto !py-2" value={fmt} onChange={(e) => { manualFmt.current = true; setFmt(e.target.value) }} aria-label="Format du document">
           {RECEIPT_FORMATS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
@@ -605,7 +611,7 @@ export function SaleDetail() {
           </div>
           <div className={'whitespace-nowrap ' + (thermal ? 'mt-2 text-sm' : 'text-right text-sm')}><div className="font-display text-lg font-semibold">{doc === 'recu' ? 'Reçu de paiement' : 'Facture'}</div><div>{s.number}</div><div>{fdate(s.date)}{saleTime(s) ? ' · ' + saleTime(s) : ''}</div></div>
         </div>
-        <div className="mb-3 text-sm">Client : <b>{s.customerName}</b> <span className="text-neutral-500">· Vendeur : {sellerOf(s)}</span></div>
+        <div className="mb-3 text-sm">Client : <b>{s.customerName}</b> <span className="text-neutral-500">· Vendeur : {sellerOf(s)}</span>{showAddr && <div>Livraison : {s.customerAddress}{s.customerAddress && s.customerPhone ? ' · ' : ''}{s.customerPhone ? `Tél. ${s.customerPhone}` : ''}</div>}</div>
         <Table head={thermal ? ['Article', 'Qté × prix', ...(r.lines.some((p) => p.lineDisc + p.globalShare > 0) ? ['Réd.'] : []), 'Total'] : ['Article', 'Qté', 'Prix unit.', 'Réduction', 'Total']}>
           {r.lines.map((p) => (
             <tr key={p.l.id}>
@@ -619,7 +625,7 @@ export function SaleDetail() {
         <div className="mt-3 ml-auto max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span>Montant brut</span><span>{money(r.gross, s.currency)}</span></div>
           {r.totalDiscount > 0 && <div className="flex justify-between"><span>Réductions</span><span>-{money(r.totalDiscount, s.currency)}</span></div>}
-          <div className={`flex justify-between pt-1 ${feeS > 0 ? '' : 'border-t font-semibold'}`}><span>{feeS > 0 ? 'Sous-total articles' : 'Net'}</span><span>{money(r.net, s.currency)}</span></div>
+          <div className={`flex justify-between pt-1 ${feeS > 0 ? '' : 'border-t font-semibold'}`}><span>Montant</span><span>{money(r.net, s.currency)}</span></div>
           {r.net !== r.netKept && <div className="flex justify-between"><span>Après retours</span><span>{money(r.netKept, s.currency)}</span></div>}
           {feeS > 0 && <div className="flex justify-between"><span>Livraison{s.deliveryFee.courierName ? ` (${s.deliveryFee.courierName})` : ''}</span><span>{money(feeS, s.currency)}</span></div>}
           {feeS > 0 && <div className="flex justify-between border-t pt-1 font-semibold"><span>TOTAL</span><span>{money(totalR, s.currency)}</span></div>}
@@ -629,7 +635,7 @@ export function SaleDetail() {
         </div>
         {doc === 'recu' && (s.payments || []).filter((p) => p.status !== 'annule').length > 0 && (
           <div className="mt-4 text-sm"><div className="mb-1 font-medium">Paiements</div>
-            {s.payments.filter((p) => p.status !== 'annule').map((p) => <div key={p.id}>{fdate(p.date)} — {p.type === 'refund' ? 'Remboursement' : 'Paiement'} {money(p.amount, p.currency)}{p.feeIncluded && ' + livraison'} ({p.method}, taux {p.rate}){p.tendered > 0 && p.change && <div className="text-xs text-neutral-600">Reçu du client : {money(p.tendered, p.currency)} · Monnaie rendue : {money(p.change.amount, p.change.currency)}</div>}</div>)}
+            {s.payments.filter((p) => p.status !== 'annule').map((p) => <div key={p.id}>{fdate(p.date)} — {p.type === 'refund' ? <>Remboursement {money(p.amount, p.currency)} ({p.method})</> : <>{p.method} — Client a remis <b>{money(givenOf(p), p.currency)}</b>{p.change?.amount > 0 && <div className="text-xs text-neutral-600">Monnaie rendue : {money(p.change.amount, p.change.currency)}</div>}</>}</div>)}
           </div>
         )}
         <div className="mt-6 text-center text-xs text-neutral-500">{co.footer}</div>
