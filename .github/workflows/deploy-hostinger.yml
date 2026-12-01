@@ -24,7 +24,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: cp hostinger/htaccess.txt dist/.htaccess
+      - run: cp ../.github/workflows/htaccess.txt dist/.htaccess
       - name: Kenbe dosye dist la pou telechajman manyèl
         uses: actions/upload-artifact@v4
         with:
