@@ -34,6 +34,7 @@ const loaders = {
   Cash: () => import('./pages/Cash.jsx'),
   Couriers: () => import('./pages/Couriers.jsx'),
   Delivery: () => import('./pages/Delivery.jsx'),
+  Bilan: () => import('./pages/Bilan.jsx'),
   Inventory: () => import('./pages/Inventory.jsx'),
   Messages: () => import('./pages/Messages.jsx'),
   Bundles: () => import('./pages/Bundles.jsx'),
@@ -70,6 +71,7 @@ const Receivables = page('Receivables')
 const Cash = page('Cash')
 const Couriers = page('Couriers')
 const Delivery = page('Delivery')
+const Bilan = page('Bilan')
 const Inventory = page('Inventory')
 const Messages = page('Messages')
 const Fund = page('Fund')
@@ -102,6 +104,7 @@ function PageLoading() {
 const GROUPS = [
   { title: 'Activité', items: [
     { to: '/livraison', label: 'Mes livraisons', icon: 'package', perm: ['delivery.confirm'] },
+    { to: '/bilan', label: 'Mon bilan', icon: 'chart', perm: ['delivery.confirm'], courierOnly: true },
     { to: '/', label: 'Tableau de bord', icon: 'home', end: true, perm: ['dashboard.read'] },
     { to: '/messages', label: 'Messages', icon: 'chat', perm: ['messages.use'] },
     { to: '/ventes', label: 'Ventes', icon: 'receipt', perm: ['sales.write', 'sales.pay', 'finance.read'] },
@@ -161,7 +164,7 @@ export default function App() {
 
   // Accès aux pages : même règle que le menu (autorisations du compte). Une page non autorisée renvoie vers la première page permise.
   const navItems = GROUPS.flatMap((g) => g.items)
-  const allowed = (it) => (it.noCourier && app.profile?.role === 'livreur' ? false : it.adminOnly ? app.isAdmin : !it.perm || app.isAdmin || it.perm.some((p) => app.can(p)))
+  const allowed = (it) => (it.courierOnly && app.profile?.role !== 'livreur' ? false : it.noCourier && app.profile?.role === 'livreur' ? false : it.adminOnly ? app.isAdmin : !it.perm || app.isAdmin || it.perm.some((p) => app.can(p)))
   const hit = navItems.find((it) => (it.to === '/' ? loc.pathname === '/' : loc.pathname === it.to || loc.pathname.startsWith(it.to + '/')))
   const pageBlocked = !!app.profile && !!hit && !allowed(hit)
   const homeTo = (navItems.find(allowed) || { to: '/securite' }).to
@@ -211,11 +214,11 @@ export default function App() {
     return <div className="grid min-h-screen place-items-center p-6 text-center text-sm">Application non initialisée : l'administrateur doit se connecter en premier.</div>
   }
 
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => (n.adminOnly ? app.isAdmin : !n.perm || n.perm.some((p) => app.can(p)))) })).filter((g) => g.items.length)
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !(n.courierOnly && app.profile?.role !== 'livreur') && (n.adminOnly ? app.isAdmin : !n.perm || n.perm.some((p) => app.can(p)))) })).filter((g) => g.items.length)
   const flat = groups.flatMap((g) => g.items)
   const has = (to) => flat.find((n) => n.to === to)
   const canSell = app.can('sales.write')
-  const bottom = ['/livraison', '/', '/stock', '/projets', '/ventes'].map(has).filter(Boolean).slice(0, canSell ? 2 : 4)
+  const bottom = ['/livraison', '/bilan', '/', '/stock', '/projets', '/ventes'].map(has).filter(Boolean).slice(0, canSell ? 2 : 4)
   const bottomR = ['/projets', '/ventes'].map(has).filter(Boolean).slice(0, 2)
   const bottomL = canSell ? ['/', '/stock'].map(has).filter(Boolean) : bottom
 
@@ -314,6 +317,7 @@ export default function App() {
             <Route path="/caisse" element={<Cash />} />
             <Route path="/livreurs" element={<Couriers />} />
             <Route path="/livraison" element={<Delivery />} />
+            <Route path="/bilan" element={<Bilan />} />
             <Route path="/inventaire" element={<Inventory />} />
             <Route path="/materiel" element={<Hardware />} />
             <Route path="/ventes/:id/colis" element={<ParcelLabel />} />
