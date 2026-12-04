@@ -23,3 +23,35 @@ export function amountsToCollect(s, cur) {
 }
 
 export const deliveryState = (s) => s.deliveryResult?.status || (s.delivery === 'livre' ? 'livre' : 'attente')
+
+// Numéro pour WhatsApp / appel : chiffres seulement ; un numéro haïtien à 8 chiffres reçoit l'indicatif 509
+export function phoneDigits(p) {
+  let d = String(p || '').replace(/[^\d+]/g, '')
+  const plus = d.startsWith('+')
+  d = d.replace(/\D/g, '')
+  if (!d) return ''
+  if (!plus && d.startsWith('00')) d = d.slice(2)
+  else if (!plus && d.length === 8) d = '509' + d
+  return d
+}
+export const waLink = (p) => { const d = phoneDigits(p); return d ? `https://wa.me/${d}` : '' }
+export const telLink = (p) => { const d = phoneDigits(p); return d ? `tel:+${d}` : '' }
+
+const addTo = (o, cur, v) => { o[cur] = round2((o[cur] || 0) + v) }
+// Bilan d'un livreur sur une période (ou de plusieurs lignes déjà filtrées) : nombre de livraisons par statut, argent collecté, frais gagnés
+export function courierStats(sales, from = '0000-00-00', to = '9999-12-31') {
+  const r = { total: 0, livre: 0, echoue: 0, verifier: 0, attente: 0, collected: {}, fees: {}, feesDue: {} }
+  ;(sales || []).forEach((s) => {
+    if (!s || s.status === 'annule' || s.deletedAt || !s.deliveryFee) return
+    const st = deliveryState(s)
+    const d = (s.deliveryResult?.at || '').slice(0, 10) || s.date || ''
+    if (st === 'attente') { r.attente++; r.total++; return }
+    if (d < from || d > to) return
+    r.total++; r[st]++
+    const c = s.deliveryResult?.collected
+    if ((st === 'livre' || st === 'verifier') && c?.amount > 0) addTo(r.collected, c.currency || s.currency, Number(c.amount))
+    const f = s.deliveryFee
+    if (f.amount > 0 && (st !== 'echoue' || s.deliveryResult?.feeKept)) { addTo(r.fees, f.currency, Number(f.amount)); if (!f.remittedAt) addTo(r.feesDue, f.currency, Number(f.amount)) }
+  })
+  return r
+}

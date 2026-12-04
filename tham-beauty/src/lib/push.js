@@ -50,3 +50,9 @@ export function pushDelivery(authUser, saleId) {
   if (!authUser?.getIdToken) return Promise.resolve()
   return post('notify.php', authUser, { saleId }).catch(() => {})
 }
+
+// Appelé par le vendeur quand une vente est attribuée à un livreur : son téléphone sonne même application fermée
+export function pushAssign(authUser, saleId) {
+  if (!authUser?.getIdToken) return Promise.resolve()
+  return post('notify.php', authUser, { kind: 'assign', saleId }).catch(() => {})
+}

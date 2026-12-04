@@ -6,6 +6,7 @@ import { beep, systemNotify } from './alerts.js'
 import { can } from './perms.js'
 import { setCompanyPrint } from './printing.js'
 import { projectCosting } from './calc.js'
+import { deliveryState } from './delivery.js'
 import { uid, nowIso, money, DEFAULT_EXPENSE_CATEGORIES } from './util.js'
 
 const Ctx = createContext(null)
@@ -415,6 +416,23 @@ export function AppProvider({ children }) {
     })
   }, [save, authUser, profile, locations])
 
+  // ---------- Alertes du livreur : nouvelle livraison à faire ----------
+  const isCourier = active && profile?.role === 'livreur'
+  const courierTodo = useMemo(() => (isCourier ? (data.sales || []).filter((s) => s.status !== 'annule' && !s.deletedAt && s.deliveryFee?.courierId && s.deliveryFee.courierId === profile.courierId && deliveryState(s) === 'attente').sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || '')) : []), [isCourier, data.sales, profile?.courierId])
+  const unreadCourier = useMemo(() => courierTodo.filter((s) => (s.createdAtIso || '') > seenAt).length, [courierTodo, seenAt])
+  const courierAlerted = useRef(new Set())
+  const courierStartedMs = useRef(Date.now())
+  useEffect(() => {
+    if (!isCourier) return
+    courierTodo.forEach((s) => {
+      if (courierAlerted.current.has(s.id)) return
+      courierAlerted.current.add(s.id)
+      if (Date.parse(s.createdAtIso || '') < courierStartedMs.current - 30000 || !s.createdAtIso) return
+      const text = `Nouvelle livraison ${s.number || ''} · ${s.customerName || ''}${s.customerAddress ? ' · ' + s.customerAddress : ''}`
+      notify(text, 'ok'); beep(); systemNotify('THAM BEAUTY — nouvelle livraison', text, 'tb-assign')
+    })
+  }, [isCourier, courierTodo])
+
   // ---------- Sauvegarde / restauration (administrateur) ----------
   const BACKUP_COLS = ['products', 'suppliers', 'customers', 'projects', 'expenses', 'sales', 'rateHistory', 'inventories', 'cashClosings', 'bundles', 'fundMoves', 'partnerMoves']
   const stripTs = ({ _ts, ...rest }) => rest
@@ -633,7 +651,7 @@ export function AppProvider({ children }) {
   const value = {
     authUser, profile, active, settings: settings || DEFAULT_SETTINGS, settingsExists: !!settings, settingsReady, ref, rate, online, hasPending, toasts,
     D, costing, audit, save, saveSettings, write, notify, logAudit, nextNumber, isAdmin,
-    verifyPassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, dAlerts, unreadDelivery, pushDeliveryAlert, canSeeDelivery, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
+    verifyPassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, dAlerts, unreadDelivery, pushDeliveryAlert, canSeeDelivery, courierTodo, unreadCourier, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
     can: (p) => can(profile, p),
     sessionLost, profileError,
     logout: () => { try { localStorage.removeItem('tb-had-session'); localStorage.removeItem(`tb-profile-${authUser?.uid}`) } catch { /* rien */ } return signOut(auth) }
