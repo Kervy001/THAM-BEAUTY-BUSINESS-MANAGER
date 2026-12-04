@@ -38,9 +38,14 @@ export const waLink = (p) => { const d = phoneDigits(p); return d ? `https://wa.
 export const telLink = (p) => { const d = phoneDigits(p); return d ? `tel:+${d}` : '' }
 
 const addTo = (o, cur, v) => { o[cur] = round2((o[cur] || 0) + v) }
-// Bilan d'un livreur sur une période (ou de plusieurs lignes déjà filtrées) : nombre de livraisons par statut, argent collecté, frais gagnés
-export function courierStats(sales, from = '0000-00-00', to = '9999-12-31') {
-  const r = { total: 0, livre: 0, echoue: 0, verifier: 0, attente: 0, collected: {}, fees: {}, feesDue: {} }
+export const COURIER_STATUS = { contractuel: 'Contractuel', employe: 'Employé' }
+export const courierStatusOf = (settings, courierId) => ((settings?.couriers || []).find((c) => c.id === courierId)?.status === 'employe' ? 'employe' : 'contractuel')
+
+// Bilan d'un livreur sur une période : livraisons par statut, argent collecté, frais de livraison (toujours payés en HTG) et argent à remettre.
+// Contractuel : garde ses frais (déduits de ce qu'il remet, frais réglés d'office). Employé : remet tout ; ses frais sont payés plus tard (mois / quinzaine).
+export function courierStats(sales, from = '0000-00-00', to = '9999-12-31', status = 'contractuel') {
+  const contract = status !== 'employe'
+  const r = { total: 0, livre: 0, echoue: 0, verifier: 0, attente: 0, collected: {}, fees: {}, feesDue: {}, remit: {}, contract }
   ;(sales || []).forEach((s) => {
     if (!s || s.status === 'annule' || s.deletedAt || !s.deliveryFee) return
     const st = deliveryState(s)
@@ -48,10 +53,18 @@ export function courierStats(sales, from = '0000-00-00', to = '9999-12-31') {
     if (st === 'attente') { r.attente++; r.total++; return }
     if (d < from || d > to) return
     r.total++; r[st]++
+    const rate = Number(s.rate) || 1
     const c = s.deliveryResult?.collected
-    if ((st === 'livre' || st === 'verifier') && c?.amount > 0) addTo(r.collected, c.currency || s.currency, Number(c.amount))
+    const got = (st === 'livre' || st === 'verifier') && c?.amount > 0
     const f = s.deliveryFee
-    if (f.amount > 0 && (st !== 'echoue' || s.deliveryResult?.feeKept)) { addTo(r.fees, f.currency, Number(f.amount)); if (!f.remittedAt) addTo(r.feesDue, f.currency, Number(f.amount)) }
+    const earns = f.amount > 0 && (st !== 'echoue' || s.deliveryResult?.feeKept)
+    const feeHtg = earns ? round2(convert(Number(f.amount), f.currency || s.currency, 'HTG', rate)) : 0
+    if (got) addTo(r.collected, c.currency || s.currency, Number(c.amount))
+    if (feeHtg) { addTo(r.fees, 'HTG', feeHtg); if (!contract && !f.remittedAt) addTo(r.feesDue, 'HTG', feeHtg) }
+    // argent à remettre à la boutique, par devise
+    const cur = got ? (c.currency || s.currency) : 'HTG'
+    const keep = contract && feeHtg ? round2(convert(feeHtg, 'HTG', cur, rate)) : 0
+    if (got || keep) addTo(r.remit, cur, round2((got ? Number(c.amount) : 0) - keep))
   })
   return r
 }
