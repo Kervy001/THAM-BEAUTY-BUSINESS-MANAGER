@@ -2,7 +2,7 @@ import CouriersManager from '../components/CouriersManager.jsx'
 import { useEffect, useState } from 'react'
 import Hardware from './Hardware.jsx'
 import { createUserWithEmailAndPassword } from 'firebase/auth'
-import { deleteField, doc, setDoc } from 'firebase/firestore'
+import { deleteDoc, deleteField, doc, setDoc } from 'firebase/firestore'
 import { db, withSecondaryAuth } from '../lib/firebase.js'
 import { useApp } from '../lib/store.jsx'
 import { PERMS, ROLES, effectivePerms, rolesOf } from '../lib/perms.js'
@@ -110,7 +110,19 @@ function Users() {
   const [edit, setEdit] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [del, setDel] = useState(null) // profil à supprimer définitivement
   const roles = rolesOf(app.settings)
+
+  // Supprime le PROFIL (dossier « users »). Les ventes, dépenses et paiements gardent le nom du vendeur : rien d'autre n'est effacé.
+  async function removeUser() {
+    const u = del
+    if (u.id === app.authUser?.uid) throw new Error('Vous ne pouvez pas supprimer votre propre profil.')
+    if (u.role === 'admin' && !app.D.users.some((x) => x.id !== u.id && x.role === 'admin' && x.active !== false)) throw new Error('Il doit rester au moins un administrateur actif.')
+    await app.write(deleteDoc(doc(db, 'users', u.id)))
+    app.logAudit('suppression utilisateur', 'users', u.id, `${u.name || ''} ${u.email || ''}`.trim())
+    app.notify('Profil supprimé')
+    setEdit(null)
+  }
 
   async function submit(e) {
     e.preventDefault()
@@ -191,8 +203,16 @@ function Users() {
               <div className="grid gap-1 sm:grid-cols-2">{Object.entries(PERMS).filter(([k]) => k !== 'users.manage').map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.role === 'admin' || edit.perms.includes(k)} disabled={edit.role === 'admin'} onChange={() => togglePerm(k)} />{l}</label>)}</div></div>
             {err && <div className="text-sm text-red-600">{err}</div>}
             <button className="btn-primary w-full" disabled={busy}>{busy ? '…' : 'Enregistrer'}</button>
+            {edit.id && app.isAdmin && edit.id !== app.authUser?.uid && (
+              <button type="button" className="btn-danger w-full" onClick={() => setDel(edit)}>Supprimer ce profil définitivement</button>
+            )}
           </form>
         </Modal>
+      )}
+      {del && (
+        <PasswordConfirm title="Supprimer ce profil ?" confirmLabel="Supprimer définitivement" verify={app.verifyPassword} onConfirm={removeUser} onClose={() => setDel(null)}>
+          <b>{del.name}</b> ({del.email}) n'aura plus accès à l'application. Ses ventes, paiements et dépenses sont <b>conservés</b> (le nom du vendeur reste sur chaque vente). Son compte de connexion Firebase n'est pas effacé : pour le supprimer aussi, ouvrez Firebase → Authentication.
+        </PasswordConfirm>
       )}
     </>
   )
