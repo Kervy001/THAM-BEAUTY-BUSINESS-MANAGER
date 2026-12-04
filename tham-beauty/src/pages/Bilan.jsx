@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../lib/store.jsx'
+import { convert, round2 } from '../lib/calc.js'
 import { courierStats, courierStatusOf, deliveryState } from '../lib/delivery.js'
 import { fdt, money, today } from '../lib/util.js'
 import CourierStats from '../components/CourierStats.jsx'
@@ -30,15 +31,15 @@ export default function Bilan() {
         <button className="btn-ghost btn-sm" onClick={() => quick(shift(-mondayOff), today())}>Cette semaine</button>
         <button className="btn-ghost btn-sm" onClick={() => quick(today().slice(0, 8) + '01', today())}>Ce mois</button>
       </div>
-      <CourierStats st={st} />
+      <CourierStats st={st} mine />
       <h3 className="mb-2 mt-5 text-sm font-semibold">Détail ({rows.length})</h3>
       {!rows.length ? <Empty>Aucune livraison terminée sur cette période.</Empty> : (
         <div className="space-y-2">{rows.map((s) => {
-          const x = deliveryState(s); const c = s.deliveryResult?.collected
+          const x = deliveryState(s); const f = s.deliveryFee; const fh = f?.amount > 0 && (x !== 'echoue' || s.deliveryResult?.feeKept) ? round2(convert(Number(f.amount), f.currency || s.currency, 'HTG', Number(s.rate) || 1)) : 0
           return (
             <div key={s.id} className="card flex items-center justify-between gap-3 text-sm">
               <span className="min-w-0"><b>{s.number}</b> · {s.customerName}<span className="block text-[11px] text-neutral-400">{fdt(s.deliveryResult?.at)}</span></span>
-              <span className="shrink-0 text-right"><Badge tone={TONE[x]}>{LABEL[x]}</Badge><span className="mt-1 block text-xs">{c?.amount > 0 ? money(c.amount, c.currency) : '—'}</span></span>
+              <span className="shrink-0 text-right"><Badge tone={TONE[x]}>{LABEL[x]}</Badge><span className="mt-1 block text-xs">{fh > 0 ? money(fh, 'HTG') : '—'}</span></span>
             </div>
           )
         })}</div>
