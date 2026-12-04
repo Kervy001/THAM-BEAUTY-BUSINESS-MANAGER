@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { arrayUnion, deleteField } from 'firebase/firestore'
-import { pushSale } from '../lib/push.js'
+import { pushSale, pushAssign } from '../lib/push.js'
 import { useApp } from '../lib/store.jsx'
 import { convert, itemStock, itemStockAt, pctSub, round2, saleProfit, saleSummary, saleTotals } from '../lib/calc.js'
 import { DELIVERY, PAY_STATUS, fdate, fdt, money, nowIso, sellerOf, today, uid } from '../lib/util.js'
@@ -264,6 +264,7 @@ export function NewSale() {
       if (boite) { try { await app.save('bundles', boite.id, { status: 'vendu', saleId: id, soldAt: nowIso() }, 'boîte vendue') } catch { /* la vente est enregistrée ; la boîte pourra être marquée à la main */ } }
       app.pushSaleNotification(sale, id, t.netKept) // alerte aux administrateurs
       pushSale(app.authUser, id, t.netKept, (app.locations || []).find((l) => l.id === sale.locationId)?.name || '') // push (app fermée)
+      if (sale.deliveryFee?.courierId) pushAssign(app.authUser, id) // le livreur reçoit l’alerte (app fermée)
       if (!app.online) app.notify('Vente enregistrée sur l\u2019appareil — elle sera synchronisée au retour d\u2019Internet.', 'warn')
       nav(`/ventes/${id}${getPrintPrefs().autoReceipt ? '?print=recu' : ''}`, { replace: true })
     } catch (ex) { setErr(ex.message) } finally { setBusy(false) }

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { useApp } from '../lib/store.jsx'
 import { fdate, money, today } from '../lib/util.js'
 import CouriersManager from '../components/CouriersManager.jsx'
+import CourierStats from '../components/CourierStats.jsx'
+import { courierStats, deliveryState } from '../lib/delivery.js'
 import { Badge, Empty, PageHeader, Table } from '../components/ui.jsx'
 
 const iso = (d) => d.toISOString().slice(0, 10)
@@ -21,6 +23,8 @@ export default function Couriers() {
 
   const { groups, total, all } = useMemo(() => {
     const g = new Map()
+    const every = new Map() // toutes les livraisons de chaque livreur (même échouées) pour son bilan
+    app.D.sales.forEach((s) => { const k = s.deliveryFee?.courierId || 'none'; if (s.deliveryFee && s.status !== 'annule' && !s.deletedAt) every.set(k, [...(every.get(k) || []), s]) })
     const total = { fees: {}, due: {}, n: 0 }
     app.D.sales.forEach((s) => {
       const f = s.deliveryFee
@@ -28,7 +32,7 @@ export default function Couriers() {
       if (s.deliveryResult?.status === 'echoue' && !s.deliveryResult.feeKept) return // livraison échouée et frais non encaissés : pas de frais dus au livreur
       const key = f.courierId || 'none'
       const name = (app.settings.couriers || []).find((c) => c.id === f.courierId)?.name || f.courierName || 'Sans livreur'
-      if (!g.has(key)) g.set(key, { key, name, rows: [], fees: {}, due: {} })
+      if (!g.has(key)) g.set(key, { key, name, rows: [], fees: {}, due: {}, every: every.get(key) || [] })
       const x = g.get(key)
       x.rows.push(s); addTo(x.fees, f.currency, Number(f.amount))
       if (!f.remittedAt) addTo(x.due, f.currency, Number(f.amount))
@@ -86,6 +90,7 @@ export default function Couriers() {
           </button>
           {open === x.key && (
             <div className="mt-2">
+              <div className="mb-3"><CourierStats st={courierStats(x.every, from, to)} /></div>
               {app.can('sales.write') && Object.keys(x.due).some((c) => x.due[c] > 0) && (
                 <button className="btn-primary mb-3 w-full sm:w-auto" disabled={paying === x.key} onClick={() => payAll(x)}>{paying === x.key ? '…' : `Payer ${x.name} (${fmt(x.due)})`}</button>
               )}
@@ -94,7 +99,7 @@ export default function Couriers() {
                   <tr key={s.id}>
                     <td className="td">{fdate(s.date)}</td>
                     <td className="td"><Link className="underline" to={`/ventes/${s.id}`}>{s.number}</Link></td>
-                    <td className="td">{s.customerName || '—'}</td>
+                    <td className="td">{s.customerName || '—'} <Badge tone={{ livre: 'green', echoue: 'red', verifier: 'amber', attente: 'gray' }[deliveryState(s)]}>{{ livre: 'Livré', echoue: 'Échec', verifier: 'À vérifier', attente: 'À livrer' }[deliveryState(s)]}</Badge></td>
                     <td className="td">{money(s.deliveryFee.amount, s.deliveryFee.currency)}</td>
                     <td className="td">{app.can('sales.write') ? <button className="btn-ghost btn-sm" onClick={() => toggle(s)}>{s.deliveryFee.remittedAt ? 'Remis ✓ (annuler)' : 'Marquer remis'}</button> : <Badge tone={s.deliveryFee.remittedAt ? 'green' : 'amber'}>{s.deliveryFee.remittedAt ? 'Remis' : 'À remettre'}</Badge>}</td>
                   </tr>

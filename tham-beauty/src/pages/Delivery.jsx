@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { arrayUnion } from 'firebase/firestore'
 import { useApp } from '../lib/store.jsx'
 import { round2 } from '../lib/calc.js'
-import { FAIL_REASONS, amountsToCollect, deliveryState } from '../lib/delivery.js'
+import { FAIL_REASONS, amountsToCollect, deliveryState, telLink, waLink } from '../lib/delivery.js'
 import { findSaleByCode, findSaleByShort } from '../lib/codes.js'
 import { fdt, money, nowIso, today, uid } from '../lib/util.js'
 import { Badge, Empty, Modal, Notice, NumberInput, PageHeader, Select, Textarea } from '../components/ui.jsx'
@@ -84,6 +84,7 @@ function Confirm({ sale: s, onClose }) {
   const c = amountsToCollect(s, cur)
   const tendered = Number(chg.tendered) || 0
   const lines = s.lines || []
+  const items = Math.round(lines.reduce((t, l) => t + (Number(l.qty) || 0), 0))
   const final = st !== 'attente'
 
   async function submit(kind) {
@@ -120,9 +121,15 @@ function Confirm({ sale: s, onClose }) {
   return (
     <Modal title={`Livraison ${s.number}`} onClose={onClose}>
       <div className="space-y-3 text-sm">
-        <div className="rounded-xl bg-paper p-3 ring-1 ring-line">
+        <div className="relative rounded-xl bg-paper p-3 pr-24 ring-1 ring-line">
+          {(waLink(s.customerPhone) || telLink(s.customerPhone)) && (
+            <div className="absolute right-2 top-2 flex gap-2">
+              {waLink(s.customerPhone) && <a href={waLink(s.customerPhone)} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="grid h-10 w-10 place-items-center rounded-full bg-[#25D366] text-white shadow"><Icon name="whatsapp" size={22} /></a>}
+              {telLink(s.customerPhone) && <a href={telLink(s.customerPhone)} aria-label="Appeler" className="grid h-10 w-10 place-items-center rounded-full bg-blush-500 text-white shadow"><Icon name="phone" size={20} /></a>}
+            </div>
+          )}
           <div className="font-medium">{s.customerName}</div>
-          {s.customerPhone ? <a className="block underline" href={`tel:${s.customerPhone}`}>{s.customerPhone}</a> : null}
+          {s.customerPhone ? <div>{s.customerPhone}</div> : null}
           <div className="text-neutral-600">{s.customerAddress || 'Adresse non notée'}</div>
           {s.notes ? <div className="mt-1 text-xs text-neutral-500">Note : {s.notes}</div> : null}
         </div>
@@ -144,7 +151,11 @@ function Confirm({ sale: s, onClose }) {
           <div className="space-y-3">
             {c.total > 0.004 ? (
               <>
-                <div className="flex items-center justify-between rounded-xl bg-paper p-3 ring-1 ring-line"><span>À collecter{c.fee > 0 ? ' (articles + livraison)' : ''}</span><b className="text-base">{money(c.total, cur)}</b></div>
+                <div className="space-y-1 rounded-xl bg-paper p-3 ring-1 ring-line">
+                  {c.sale > 0.004 && <div className="flex justify-between"><span>{items} article{items > 1 ? 's' : ''}</span><span>{money(c.sale, cur)}</span></div>}
+                  {c.fee > 0.004 && <div className="flex justify-between"><span>Frais livraison</span><span>{money(c.fee, cur)}</span></div>}
+                  <div className="flex items-center justify-between border-t border-line pt-1 text-base"><b>Total à collecter</b><b>{money(c.total, cur)}</b></div>
+                </div>
                 <Select label="Devise remise par le client" value={cur} onChange={(v) => { setCur(v); setChg(emptyChange()) }} options={['USD', 'HTG']} />
                 <NumberInput label={`Le client donne (${cur})`} value={chg.tendered} onChange={(v) => setChg({ ...chg, tendered: v, changeAmt: null })} />
                 <button type="button" className="btn-ghost btn-sm" onClick={() => setChg({ ...chg, tendered: String(c.total), changeAmt: null })}>Montant exact</button>
