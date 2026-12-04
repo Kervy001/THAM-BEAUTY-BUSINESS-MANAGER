@@ -29,6 +29,9 @@ registerSW({
 window.addEventListener('vite:preloadError', (e) => { if (reloadOnce()) e.preventDefault() })
 window.addEventListener('load', () => setTimeout(() => { try { sessionStorage.removeItem('tb-reloaded') } catch { /* rien */ } }, 8000))
 
+// Demande au navigateur de ne pas effacer les données du site (session, copie hors ligne) quand le téléphone manque de place
+try { navigator.storage?.persist?.() } catch { /* rien */ }
+
 // Téléphone modeste (≤ 4 Go de mémoire ou ≤ 4 cœurs) : mode léger (moins d'animations et de flous) pour une saisie et un défilement fluides
 try {
   const lite = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
