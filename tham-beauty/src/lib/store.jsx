@@ -78,18 +78,30 @@ export function AppProvider({ children }) {
     return onAuthStateChanged(auth, (u) => setAuthUser(u))
   }, [])
 
+  // Session perdue sans déconnexion volontaire (navigateur qui efface les données du site, jeton révoqué…) : on l'explique sur la page de connexion
+  const [sessionLost, setSessionLost] = useState(false)
+  const [profileError, setProfileError] = useState('') // code d'erreur quand le profil n'a pas pu être LU (≠ profil inexistant)
+  useEffect(() => {
+    try {
+      if (authUser) localStorage.setItem('tb-had-session', '1')
+      else if (authUser === null && localStorage.getItem('tb-had-session') === '1') { localStorage.removeItem('tb-had-session'); setSessionLost(true) }
+    } catch { /* rien */ }
+  }, [authUser])
+
   // Profil de l'utilisateur connecté.
   // - Gardé sur l'appareil : au retour dans l'app, on affiche tout de suite (sans écran « Chargement » interminable).
   // - Une erreur passagère (réseau coupé, jeton en renouvellement) ne déconnecte plus : on garde le profil et on réessaie.
   useEffect(() => {
     if (!authUser) { setProfile(authUser === null ? null : undefined); if (authUser === null) { setSettings(null); setSettingsReady(false) } return }
     let dead = false, tries = 0, timer, unsub
+    setProfileError('')
     const cacheKey = `tb-profile-${authUser.uid}`
     try { const c = JSON.parse(localStorage.getItem(cacheKey) || 'null'); if (c && c.role) setProfile(c) } catch { /* pas de cache */ }
     const start = () => {
       unsub = onSnapshot(doc(db, 'users', authUser.uid),
         (s) => {
           tries = 0
+          setProfileError('')
           if (s.exists()) {
             const p = { id: s.id, ...s.data() }
             setProfile(p)
@@ -99,9 +111,10 @@ export function AppProvider({ children }) {
             try { localStorage.removeItem(cacheKey) } catch { /* rien */ }
           } // sinon : pas encore de réponse du serveur, on attend
         },
-        () => {
+        (e) => {
           unsub?.()
           if (dead) return
+          setProfileError(e?.code || e?.message || 'erreur')
           if (tries++ < 6) timer = setTimeout(start, 1500 * tries)
           else setProfile((p) => (p === undefined ? null : p))
         })
@@ -622,7 +635,8 @@ export function AppProvider({ children }) {
     D, costing, audit, save, saveSettings, write, notify, logAudit, nextNumber, isAdmin,
     verifyPassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, dAlerts, unreadDelivery, pushDeliveryAlert, canSeeDelivery, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
     can: (p) => can(profile, p),
-    logout: () => { try { localStorage.removeItem(`tb-profile-${authUser?.uid}`) } catch { /* rien */ } return signOut(auth) }
+    sessionLost, profileError,
+    logout: () => { try { localStorage.removeItem('tb-had-session'); localStorage.removeItem(`tb-profile-${authUser?.uid}`) } catch { /* rien */ } return signOut(auth) }
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
