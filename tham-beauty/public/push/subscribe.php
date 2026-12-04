@@ -13,7 +13,6 @@ if (!$u || ($u['active'] ?? false) !== true) out(['error' => 'Compte non autoris
 $perms = is_array($u['perms'] ?? null) ? $u['perms'] : [];
 $role = $u['role'] ?? '';
 $locs = is_array($u['locationIds'] ?? null) ? $u['locationIds'] : [];
-$rec = ['uid' => $uid, 'name' => $u['name'] ?? '', 'role' => $role, 'sales' => $role === 'admin' || in_array('sales.write', $perms) || in_array('sales.pay', $perms), 'all' => $role === 'admin' || in_array('locations.all', $perms) || count($locs) === 0, 'locs' => $locs, 'endpoint' => $endpoint, 'at' => time()];
-if ($role === 'livreur') out(['ok' => true, 'skipped' => 'livreur']); // un livreur n'a pas besoin de recevoir ces alertes
+$rec = ['uid' => $uid, 'name' => $u['name'] ?? '', 'role' => $role, 'sales' => $role === 'admin' || in_array('sales.write', $perms) || in_array('sales.pay', $perms), 'all' => $role === 'admin' || in_array('locations.all', $perms) || count($locs) === 0, 'locs' => $locs, 'courierId' => $role === 'livreur' ? (string) ($u['courierId'] ?? '') : '', 'endpoint' => $endpoint, 'at' => time()];
 store_update('subs', function ($s) use ($key, $rec) { $s[$key] = $rec; return $s; });
 out(['ok' => true, 'key' => $key]);

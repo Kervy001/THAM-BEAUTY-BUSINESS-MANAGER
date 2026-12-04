@@ -8,13 +8,23 @@ function money_txt($n, $cur) { return number_format((float) $n, $cur === 'HTG' ?
 function clean_txt($v, $n = 60) { return mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string) $v))), 0, $n); }
 $saleId = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($b['saleId'] ?? ''));
 if ($saleId === '') out(['error' => 'saleId'], 400);
-$kind = ($b['kind'] ?? 'delivery') === 'sale' ? 'sale' : 'delivery';
+$kind = in_array($b['kind'] ?? 'delivery', ['sale', 'assign']) ? $b['kind'] : 'delivery';
 $s = fs_get('sales/' . $saleId, $tok);
 if (!$s) out(['error' => 'Vente introuvable'], 404);
 $loc = $s['locationId'] ?? '';
 $locName = clean_txt($b['locationName'] ?? '', 40);
 $customer = clean_txt($s['customerName'] ?? '', 40);
-if ($kind === 'sale') {
+if ($kind === 'assign') {
+  // Nouvelle livraison attribuée : seul le vendeur qui a créé la vente (moins de 10 min) peut réveiller le téléphone du livreur concerné
+  if (($s['sellerId'] ?? '') !== $uid) out(['error' => 'Vente introuvable'], 404);
+  $created = strtotime((string) ($s['createdAtIso'] ?? '')) ?: 0;
+  if ($created < time() - 600) out(['error' => 'Vente trop ancienne'], 400);
+  $courierId = (string) (($s['deliveryFee']['courierId'] ?? ''));
+  if ($courierId === '') out(['error' => 'Pas de livreur'], 400);
+  $stamp = $saleId . '_assign';
+  $msg = ['kind' => 'assign', 'tag' => 'tb-assign', 'title' => '📦 Nouvelle livraison · ' . ($s['number'] ?? ''),
+    'body' => $customer . ($s['customerAddress'] ?? '' ? ' · ' . clean_txt($s['customerAddress'], 60) : ''), 'url' => './#/livraison', 'at' => time()];
+} elseif ($kind === 'sale') {
   // Nouvelle vente : seul le vendeur qui l'a créée (vente de moins de 10 min) peut déclencher l'alerte ; les administrateurs la reçoivent
   if (($s['sellerId'] ?? '') !== $uid) out(['error' => 'Vente introuvable'], 404);
   $created = strtotime((string) ($s['createdAtIso'] ?? '')) ?: 0;
@@ -50,7 +60,8 @@ if ($dup) out(['ok' => true, 'duplicate' => true]);
 $sent = 0; $dead = [];
 foreach (store_read('subs') as $key => $sub) {
   if (($sub['uid'] ?? '') === $uid) continue;
-  if ($kind === 'sale') { if (($sub['role'] ?? '') !== 'admin') continue; }
+  if ($kind === 'assign') { if (($sub['role'] ?? '') !== 'livreur' || ($sub['courierId'] ?? '') !== $courierId) continue; }
+  elseif ($kind === 'sale') { if (($sub['role'] ?? '') !== 'admin') continue; }
   else { if (empty($sub['sales'])) continue; if (empty($sub['all']) && !in_array($loc, $sub['locs'] ?? [])) continue; }
   store_update('q_' . $key, function ($q) use ($msg) { $q[] = $msg; return array_slice($q, -8); });
   $code = send_push($sub['endpoint']);
