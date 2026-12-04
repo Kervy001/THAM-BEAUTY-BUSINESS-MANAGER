@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../lib/store.jsx'
-import { courierStats, deliveryState } from '../lib/delivery.js'
+import { courierStats, courierStatusOf, deliveryState } from '../lib/delivery.js'
 import { fdt, money, today } from '../lib/util.js'
 import CourierStats from '../components/CourierStats.jsx'
 import { Badge, Empty, PageHeader } from '../components/ui.jsx'
@@ -15,13 +15,13 @@ export default function Bilan() {
   const mondayOff = (() => { const d = new Date(today() + 'T12:00:00').getDay(); return d === 0 ? 6 : d - 1 })()
   const quick = (a, b) => { setFrom(a); setTo(b) }
   const mine = useMemo(() => app.D.sales.filter((s) => s.status !== 'annule' && !s.deletedAt && s.deliveryFee?.courierId && s.deliveryFee.courierId === app.profile?.courierId), [app.D.sales, app.profile?.courierId])
-  const st = useMemo(() => courierStats(mine, from, to), [mine, from, to])
+  const st = useMemo(() => courierStats(mine, from, to, courierStatusOf(app.settings, app.profile?.courierId)), [mine, from, to, app.settings])
   const rows = useMemo(() => mine.filter((s) => { if (deliveryState(s) === 'attente') return false; const d = (s.deliveryResult?.at || '').slice(0, 10) || s.date; return d >= from && d <= to }).sort((a, b) => (b.deliveryResult?.at || '').localeCompare(a.deliveryResult?.at || '')), [mine, from, to])
   const TONE = { livre: 'green', echoue: 'red', verifier: 'amber' }
   const LABEL = { livre: 'Livré', echoue: 'Échec', verifier: 'À vérifier' }
   return (
     <>
-      <PageHeader title="Mon bilan" subtitle={app.profile?.name} />
+      <PageHeader title="Mon bilan" subtitle={`${app.profile?.name || ''} · ${st.contract ? 'Contractuel' : 'Employé'}`} />
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <label className="text-sm">Du<input type="date" className="input !w-auto" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="text-sm">Au<input type="date" className="input !w-auto" value={to} onChange={(e) => setTo(e.target.value)} /></label>

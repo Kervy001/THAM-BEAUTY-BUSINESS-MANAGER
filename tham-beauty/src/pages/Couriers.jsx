@@ -4,7 +4,8 @@ import { useApp } from '../lib/store.jsx'
 import { fdate, money, today } from '../lib/util.js'
 import CouriersManager from '../components/CouriersManager.jsx'
 import CourierStats from '../components/CourierStats.jsx'
-import { courierStats, deliveryState } from '../lib/delivery.js'
+import { courierStats, courierStatusOf, deliveryState } from '../lib/delivery.js'
+import { convert, round2 } from '../lib/calc.js'
 import { Badge, Empty, PageHeader, Table } from '../components/ui.jsx'
 
 const iso = (d) => d.toISOString().slice(0, 10)
@@ -34,14 +35,16 @@ export default function Couriers() {
       const name = (app.settings.couriers || []).find((c) => c.id === f.courierId)?.name || f.courierName || 'Sans livreur'
       if (!g.has(key)) g.set(key, { key, name, rows: [], fees: {}, due: {}, every: every.get(key) || [] })
       const x = g.get(key)
-      x.rows.push(s); addTo(x.fees, f.currency, Number(f.amount))
-      if (!f.remittedAt) addTo(x.due, f.currency, Number(f.amount))
-      addTo(total.fees, f.currency, Number(f.amount)); if (!f.remittedAt) addTo(total.due, f.currency, Number(f.amount)); total.n++
+      const emp = courierStatusOf(app.settings, f.courierId) === 'employe'
+      const h = round2(convert(Number(f.amount), f.currency || s.currency, 'HTG', Number(s.rate) || 1)) // frais toujours payés en gourdes
+      x.rows.push(s); x.emp = emp; addTo(x.fees, 'HTG', h)
+      if (emp && !f.remittedAt) addTo(x.due, 'HTG', h)
+      addTo(total.fees, 'HTG', h); if (emp && !f.remittedAt) addTo(total.due, 'HTG', h); total.n++
     })
     const groups = [...g.values()].sort((a, b) => a.name.localeCompare(b.name))
     groups.forEach((x) => x.rows.sort((a, b) => (b.date || '').localeCompare(a.date || '')))
     return { groups, total, all: g }
-  }, [app.D.sales, app.settings.couriers, from, to])
+  }, [app.D.sales, app.settings, from, to])
 
   // Payer un livreur : marque comme « remis » toutes ses livraisons non remises de la période affichée, avec la date du paiement.
   const [paying, setPaying] = useState('')
@@ -90,8 +93,8 @@ export default function Couriers() {
           </button>
           {open === x.key && (
             <div className="mt-2">
-              <div className="mb-3"><CourierStats st={courierStats(x.every, from, to)} /></div>
-              {app.can('sales.write') && Object.keys(x.due).some((c) => x.due[c] > 0) && (
+              <div className="mb-3"><CourierStats st={courierStats(x.every, from, to, courierStatusOf(app.settings, x.key))} /></div>
+              {app.can('sales.write') && x.emp && Object.keys(x.due).some((c) => x.due[c] > 0) && (
                 <button className="btn-primary mb-3 w-full sm:w-auto" disabled={paying === x.key} onClick={() => payAll(x)}>{paying === x.key ? '…' : `Payer ${x.name} (${fmt(x.due)})`}</button>
               )}
               <Table head={['Date', 'Vente', 'Client', 'Frais', 'Statut']}>
@@ -100,8 +103,8 @@ export default function Couriers() {
                     <td className="td">{fdate(s.date)}</td>
                     <td className="td"><Link className="underline" to={`/ventes/${s.id}`}>{s.number}</Link></td>
                     <td className="td">{s.customerName || '—'} <Badge tone={{ livre: 'green', echoue: 'red', verifier: 'amber', attente: 'gray' }[deliveryState(s)]}>{{ livre: 'Livré', echoue: 'Échec', verifier: 'À vérifier', attente: 'À livrer' }[deliveryState(s)]}</Badge></td>
-                    <td className="td">{money(s.deliveryFee.amount, s.deliveryFee.currency)}</td>
-                    <td className="td">{app.can('sales.write') ? <button className="btn-ghost btn-sm" onClick={() => toggle(s)}>{s.deliveryFee.remittedAt ? 'Remis ✓ (annuler)' : 'Marquer remis'}</button> : <Badge tone={s.deliveryFee.remittedAt ? 'green' : 'amber'}>{s.deliveryFee.remittedAt ? 'Remis' : 'À remettre'}</Badge>}</td>
+                    <td className="td">{money(s.deliveryFee.amount, s.deliveryFee.currency)}{s.deliveryFee.currency !== 'HTG' ? ` (${money(round2(convert(Number(s.deliveryFee.amount), s.deliveryFee.currency, 'HTG', Number(s.rate) || 1)), 'HTG')})` : ''}</td>
+                    <td className="td">{!x.emp ? <Badge tone="gray">Contractuel : frais gardés</Badge> : app.can('sales.write') ? <button className="btn-ghost btn-sm" onClick={() => toggle(s)}>{s.deliveryFee.remittedAt ? 'Remis ✓ (annuler)' : 'Marquer remis'}</button> : <Badge tone={s.deliveryFee.remittedAt ? 'green' : 'amber'}>{s.deliveryFee.remittedAt ? 'Remis' : 'À remettre'}</Badge>}</td>
                   </tr>
                 ))}
               </Table>
@@ -120,7 +123,7 @@ function History({ rows }) {
   rows.filter((s) => s.deliveryFee.remittedAt).forEach((s) => {
     const d = s.deliveryFee.remittedAt
     byDate[d] = byDate[d] || { n: 0, tot: {} }
-    byDate[d].n++; addTo(byDate[d].tot, s.deliveryFee.currency, Number(s.deliveryFee.amount))
+    byDate[d].n++; addTo(byDate[d].tot, 'HTG', round2(convert(Number(s.deliveryFee.amount), s.deliveryFee.currency, 'HTG', Number(s.rate) || 1)))
   })
   const list = Object.entries(byDate).sort((a, b) => b[0].localeCompare(a[0]))
   if (!list.length) return null
