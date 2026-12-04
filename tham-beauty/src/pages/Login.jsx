@@ -45,12 +45,16 @@ export default function Login() {
     )
   }
   if (app.authUser && (app.profile === null || app.profile?.active === false)) {
+    const unreadable = app.profile === null && !!app.profileError // le profil existe peut-être, mais il n'a pas pu être lu
     return (
       <Shell>
         <Notice tone="amber">
-          {app.profile?.active === false ? 'Ce compte est désactivé.' : "Votre compte n'a pas encore de profil dans l'application."}
-          {' '}Contactez l'administrateur.
+          {app.profile?.active === false ? 'Ce compte est désactivé. Contactez l\'administrateur.'
+            : unreadable ? <>Impossible de lire votre profil pour le moment (<b>{app.profileError}</b>). Ce n'est pas forcément un compte sans profil : vérifiez Internet puis réessayez. Si cela continue, envoyez ce code à l'administrateur.</>
+            : "Votre compte n'a pas encore de profil dans l'application. Contactez l'administrateur."}
+          <div className="mt-2 break-all text-[11px] opacity-80">Compte : {app.authUser.email} · UID : {app.authUser.uid}</div>
         </Notice>
+        {unreadable && <button className="btn-gold mt-3 w-full" onClick={() => location.reload()}>Réessayer</button>}
         <button className="btn-ghost mt-3 w-full" onClick={app.logout}>Se déconnecter</button>
       </Shell>
     )
@@ -95,6 +99,7 @@ export default function Login() {
         {mode === 'setup' && <Field icon="users" placeholder="Votre nom" value={name} onChange={(e) => setName(e.target.value)} required />}
         <Field icon="mail" type="email" placeholder="Adresse e-mail" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         {mode !== 'reset' && <Field icon="lock" type="password" placeholder="Mot de passe" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} />}
+        {app.sessionLost && !err && <div className="mb-3 rounded-xl bg-white/90 p-2.5 text-xs font-medium text-amber-800">Votre session s’est fermée toute seule (le navigateur a effacé les données du site, ou le compte a changé). Reconnectez-vous.</div>}
         {err && <div className="mb-3 rounded-xl bg-white/90 p-2.5 text-sm font-medium text-red-700">{err}</div>}
         {info && <div className="mb-3 rounded-xl bg-white/90 p-2.5 text-sm font-medium text-sky-800">{info}</div>}
         <div className="mb-5 mt-1 flex justify-end text-xs">
