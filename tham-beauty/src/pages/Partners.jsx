@@ -8,12 +8,14 @@ function PartnerPage({ kind, title, col, perm, balanceFn, balanceLabel }) {
   const app = useApp()
   const list = app.D[col]
   const [q, setQ] = useState('')
+  const [limit, setLimit] = useState(50)
   const [edit, setEdit] = useState(null)
   const canEdit = app.can(perm)
   const isCust = col === 'customers'
   const t = q.trim().toLowerCase()
   // Clients : partagés entre tous les magasins, jamais listés en entier — ils n'apparaissent que si on les cherche (nom, prénom, tél., code)
-  const filtered = (isCust && t.length < 2 ? [] : list.filter((x) => `${x.name || ''} ${x.phone || ''} ${isCust ? customerCode(x) : ''}`.toLowerCase().includes(t)))
+  const showAll = isCust && app.can('customers.all') // administrateur (ou personne autorisée) : liste complète ; les autres : recherche seulement
+  const filtered = (isCust && t.length < 2 ? (showAll ? list : []) : list.filter((x) => `${x.name || ''} ${x.phone || ''} ${isCust ? customerCode(x) : ''}`.toLowerCase().includes(t)))
     .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
   const history = isCust && edit?.id ? app.D.sales.filter((s) => s.customerId === edit.id && s.status !== 'annule').sort((a, b) => (b.date || '').localeCompare(a.date || '')) : []
 
@@ -31,11 +33,12 @@ function PartnerPage({ kind, title, col, perm, balanceFn, balanceLabel }) {
       <PageHeader title={title}>
         {canEdit && <button className="btn-primary" onClick={() => setEdit({ name: '', phone: '', email: '', address: '', notes: '' })}>+ Ajouter</button>}
       </PageHeader>
-      <input className="input mb-3" placeholder={isCust ? 'Chercher un client : nom, prénom, téléphone ou code…' : 'Rechercher…'} value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input mb-3" placeholder={isCust ? 'Chercher un client : nom, prénom, téléphone ou code…' : 'Rechercher…'} value={q} onChange={(e) => { setQ(e.target.value); setLimit(50) }} />
+      {showAll && <div className="mb-2 text-xs text-neutral-500">{t.length < 2 ? `${list.length} client${list.length > 1 ? 's' : ''} au total` : `${filtered.length} résultat${filtered.length > 1 ? 's' : ''}`}</div>}
       {!filtered.length ? <Empty>{isCust && t.length < 2 ? 'Tapez au moins 2 lettres (nom, prénom, téléphone ou code) pour retrouver un client.' : 'Aucun enregistrement.'}</Empty> : (
         <div className="card !p-2">
           <Table head={['Nom', 'Téléphone', balanceLabel, '']}>
-            {filtered.map((x) => {
+            {(isCust ? filtered.slice(0, limit) : filtered).map((x) => {
               const b = balanceFn(x.id)
               return (
                 <tr key={x.id}>
@@ -47,6 +50,7 @@ function PartnerPage({ kind, title, col, perm, balanceFn, balanceLabel }) {
               )
             })}
           </Table>
+          {isCust && filtered.length > limit && <button type="button" className="btn-ghost mt-2 w-full" onClick={() => setLimit(limit + 50)}>Afficher plus ({filtered.length - limit} restants)</button>}
         </div>
       )}
       {edit && (
