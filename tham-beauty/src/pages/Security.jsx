@@ -4,6 +4,7 @@ import { bioSupported, enableBio, getLockOpts, hasBio, hasPin, LOCK_CHOICES, rem
 import { PasswordGate, PinForm } from '../components/LockScreen.jsx'
 import { Notice, PageHeader, Select } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
+import Diagnostic from '../components/Diagnostic.jsx'
 
 // Sécurité de l'appareil : PIN, empreinte / visage, verrouillage automatique. Disponible pour TOUS les utilisateurs.
 export default function Security() {
@@ -18,6 +19,9 @@ export default function Security() {
   const [msg, setMsg] = useState('')
   const [removing, setRemoving] = useState(false)
   const [cur, setCur] = useState('')
+  const [pw, setPw] = useState({ cur: '', next: '', again: '' })
+  const [pwMsg, setPwMsg] = useState(null)
+  const [pwBusy, setPwBusy] = useState(false)
   useEffect(() => { bioSupported().then(setBioOk) }, [])
   const pin = hasPin(uid)
   const bio = hasBio(uid)
@@ -32,6 +36,22 @@ export default function Security() {
       refresh()
     } catch (e) { setMsg(e?.name === 'NotAllowedError' ? 'Opération annulée ou refusée. Vérifiez qu’une empreinte / un visage est enregistré dans les réglages du téléphone.' : 'Impossible d’activer l’empreinte sur cet appareil.') }
   }
+  async function savePassword(e) {
+    e.preventDefault()
+    setPwMsg(null)
+    if (pw.next.length < 8) return setPwMsg({ ok: false, t: 'Le nouveau mot de passe doit avoir au moins 8 caractères.' })
+    if (pw.next !== pw.again) return setPwMsg({ ok: false, t: 'Les deux nouveaux mots de passe ne sont pas identiques.' })
+    if (pw.next === pw.cur) return setPwMsg({ ok: false, t: 'Le nouveau mot de passe doit être différent de l’ancien.' })
+    setPwBusy(true)
+    try {
+      await app.changePassword(pw.cur, pw.next)
+      setPw({ cur: '', next: '', again: '' })
+      setPwMsg({ ok: true, t: 'Mot de passe changé.' })
+    } catch (ex) {
+      const c = ex?.code
+      setPwMsg({ ok: false, t: c === 'auth/wrong-password' || c === 'auth/invalid-credential' ? 'Mot de passe actuel incorrect.' : c === 'auth/weak-password' ? 'Mot de passe trop faible (8 caractères minimum).' : c === 'auth/too-many-requests' ? 'Trop de tentatives. Réessayez dans quelques minutes.' : c === 'app/offline' ? 'Internet est nécessaire pour changer le mot de passe.' : 'Impossible de changer le mot de passe. Réessayez.' })
+    } finally { setPwBusy(false) }
+  }
   async function doRemove(e) {
     e.preventDefault()
     if (await checkPin(uid, cur)) { removePin(uid); window.dispatchEvent(new Event('tb-security-changed')); setRemoving(false); setCur(''); setMsg(''); refresh() } else setMsg('PIN incorrect.')
@@ -41,6 +61,14 @@ export default function Security() {
     <>
       <PageHeader title="Sécurité" subtitle="Protégez l'application sur ce téléphone avec un PIN et/ou votre empreinte." />
       <div className="space-y-4">
+        <form onSubmit={savePassword} className="card space-y-3">
+          <div><div className="font-medium">Mot de passe du compte</div><div className="text-sm text-neutral-500">{app.authUser?.email}</div></div>
+          <label className="block"><span className="label">Mot de passe actuel</span><input className="input" type="password" autoComplete="current-password" value={pw.cur} onChange={(e) => setPw({ ...pw, cur: e.target.value })} required /></label>
+          <label className="block"><span className="label">Nouveau mot de passe (8 caractères minimum)</span><input className="input" type="password" autoComplete="new-password" minLength={8} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required /></label>
+          <label className="block"><span className="label">Confirmer le nouveau mot de passe</span><input className="input" type="password" autoComplete="new-password" minLength={8} value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} required /></label>
+          {pwMsg && <div className={'rounded-xl p-2.5 text-sm font-medium ' + (pwMsg.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700')}>{pwMsg.t}</div>}
+          <button className="btn-gold w-full" disabled={pwBusy}>{pwBusy ? 'Patientez…' : 'Changer mon mot de passe'}</button>
+        </form>
         <div className="card space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div><div className="font-medium">Code PIN</div><div className="text-sm text-neutral-500">{pin ? 'Activé sur cet appareil' : 'Non créé'}</div></div>
@@ -77,6 +105,7 @@ export default function Security() {
           <button className="btn-primary w-full" disabled={!pin} onClick={() => window.dispatchEvent(new Event('tb-lock-now'))}><Icon name="lock" size={16} />Verrouiller maintenant</button>
           {!pin && <p className="text-xs text-neutral-500">Le verrouillage ne s'active qu'après la création d'un PIN.</p>}
         </div>
+        <Diagnostic />
         <p className="text-center text-xs text-neutral-400">Version de l'application : {typeof __BUILD__ !== 'undefined' ? new Date(__BUILD__).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'développement'}</p>
       </div>
     </>

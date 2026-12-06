@@ -26,7 +26,8 @@ export default function Login() {
   const loc = useLocation()
   const [mode, setMode] = useState(loc.pathname === '/premiere-utilisation' ? 'setup' : 'login')
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => { try { return localStorage.getItem('tb-remember-email') || '' } catch { return '' } })
+  const [remember, setRemember] = useState(() => { try { return localStorage.getItem('tb-remember-off') !== '1' } catch { return true } })
   const [pw, setPw] = useState('')
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
@@ -68,6 +69,7 @@ export default function Login() {
     try {
       if (mode === 'login') {
         await signInWithEmailAndPassword(auth, email.trim(), pw)
+        try { if (remember) { localStorage.setItem('tb-remember-email', email.trim()); localStorage.removeItem('tb-remember-off') } else { localStorage.removeItem('tb-remember-email'); localStorage.setItem('tb-remember-off', '1') } } catch { /* rien */ }
         setFails(0)
       } else if (mode === 'reset') {
         await sendPasswordResetEmail(auth, email.trim())
@@ -97,12 +99,13 @@ export default function Login() {
         </h2>
         <div className="mb-5 mt-0.5 text-center text-[10px] uppercase tracking-[0.22em] opacity-80">{mode === 'login' ? 'Business Manager' : mode === 'reset' ? 'Lien par e-mail' : 'Première configuration'}</div>
         {mode === 'setup' && <Field icon="users" placeholder="Votre nom" value={name} onChange={(e) => setName(e.target.value)} required />}
-        <Field icon="mail" type="email" placeholder="Adresse e-mail" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Field icon="mail" type="email" name="email" placeholder="Adresse e-mail" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         {mode !== 'reset' && <Field icon="lock" type="password" placeholder="Mot de passe" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} />}
         {app.sessionLost && !err && <div className="mb-3 rounded-xl bg-white/90 p-2.5 text-xs font-medium text-amber-800">Votre session s’est fermée toute seule (le navigateur a effacé les données du site, ou le compte a changé). Reconnectez-vous.</div>}
         {err && <div className="mb-3 rounded-xl bg-white/90 p-2.5 text-sm font-medium text-red-700">{err}</div>}
         {info && <div className="mb-3 rounded-xl bg-white/90 p-2.5 text-sm font-medium text-sky-800">{info}</div>}
-        <div className="mb-5 mt-1 flex justify-end text-xs">
+        <div className="mb-5 mt-1 flex items-center justify-between gap-2 text-xs">
+          {mode === 'login' ? <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 accent-pink-500" />Se souvenir de moi</label> : <span />}
           {mode === 'login' ? <button type="button" className="lg-link" onClick={() => setMode('reset')}>Mot de passe oublié ?</button> : <button type="button" className="lg-link" onClick={() => setMode('login')}>← Connexion</button>}
         </div>
         <RippleButton busy={busy}>{mode === 'login' ? 'SE CONNECTER' : mode === 'reset' ? 'ENVOYER LE LIEN' : "CRÉER L'ADMINISTRATEUR"}</RippleButton>
