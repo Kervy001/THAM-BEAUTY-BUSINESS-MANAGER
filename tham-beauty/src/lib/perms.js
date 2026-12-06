@@ -9,6 +9,7 @@ export const PERMS = {
   'dashboard.read': 'Voir le tableau de bord (de son magasin)',
   'messages.use': 'Utiliser la messagerie',
   'customers.read': 'Voir / chercher les clients',
+  'customers.all': 'Voir la liste complète des clients (sinon : recherche seulement)',
   'receivables.read': 'Voir les créances clients (de son magasin)',
   'cash.close': 'Clôture de caisse (de son magasin)',
   'stock.read': 'Consulter les stocks (de son magasin)',
