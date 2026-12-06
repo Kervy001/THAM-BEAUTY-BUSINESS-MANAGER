@@ -268,3 +268,13 @@ main .card:nth-child(4) { animation-delay: .15s; } main .card:nth-child(5) { ani
 html.typing body::before, html.typing .lg-mesh::before, html.typing .lg-ico, html.typing .lg-btn::after, html.typing .float-soft, html.typing .fab-pulse { animation: none !important; }
 html.perf-lite body::before, html.perf-lite .lg-mesh::before, html.perf-lite .lg-ico, html.perf-lite .float-soft, html.perf-lite .fab-pulse { animation: none !important; }
 html.perf-lite .card, html.perf-lite aside, html.perf-lite header.sticky, html.perf-lite nav.fixed, html.perf-lite .lg-card, html.perf-lite .lg-ico, html.perf-lite .lg-field { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* Effet verre : antête et barre de menu du bas très transparents, le contenu défile visiblement derrière (flou fort) */
+html:not(.dark) header.sticky { background: rgba(255,255,255,.34); backdrop-filter: blur(24px) saturate(1.7); -webkit-backdrop-filter: blur(24px) saturate(1.7); border-bottom: 1px solid rgba(255,255,255,.55); box-shadow: 0 6px 24px -14px rgba(60,20,90,.28); }
+html:not(.dark) nav.fixed { background: rgba(255,255,255,.4); backdrop-filter: blur(24px) saturate(1.7); -webkit-backdrop-filter: blur(24px) saturate(1.7); border-top: 1px solid rgba(255,255,255,.6); box-shadow: 0 -6px 24px -14px rgba(60,20,90,.28); }
+html.dark header.sticky { background: rgba(26,15,46,.36); backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); border-bottom: 1px solid rgba(255,255,255,.1); }
+html.dark nav.fixed { background: rgba(26,15,46,.42); backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); border-top: 1px solid rgba(255,255,255,.1); }
+/* Mode léger (téléphones lents) : pas de flou → on rend les barres plus opaques pour rester lisibles */
+html.perf-lite:not(.dark) header.sticky, html.perf-lite:not(.dark) nav.fixed { background: rgba(255,255,255,.92); }
+html.perf-lite.dark header.sticky, html.perf-lite.dark nav.fixed { background: rgba(26,15,46,.92); }
+html.perf-lite header.sticky, html.perf-lite nav.fixed { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
