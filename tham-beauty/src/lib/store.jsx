@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react'
-import { onAuthStateChanged, signOut, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth'
+import { onAuthStateChanged, signOut, reauthenticateWithCredential, EmailAuthProvider, updatePassword } from 'firebase/auth'
 import { collection, doc, onSnapshot, setDoc, deleteDoc, writeBatch, where, deleteField, arrayUnion, runTransaction, serverTimestamp, query, orderBy, limit, addDoc, getDocs } from 'firebase/firestore'
 import { auth, db, isConfigured } from './firebase.js'
 import { beep, systemNotify } from './alerts.js'
@@ -528,6 +528,15 @@ export function AppProvider({ children }) {
     await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, pw))
   }, [])
 
+  // Tout utilisateur : change son propre mot de passe (le mot de passe actuel est redemandé)
+  const changePassword = useCallback(async (current, next) => {
+    if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'app/offline' })
+    const u = auth.currentUser
+    if (!u?.email) throw Object.assign(new Error('no-user'), { code: 'app/no-user' })
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, current))
+    await updatePassword(u, next)
+  }, [])
+
   // Administrateur : donne un magasin (le premier) à toutes les anciennes ventes / dépenses générales / inventaires qui n'en ont pas,
   // puis active l'isolation par magasin côté serveur (settings.locMigrated).
   const stampLocations = useCallback(async () => {
@@ -651,7 +660,7 @@ export function AppProvider({ children }) {
   const value = {
     authUser, profile, active, settings: settings || DEFAULT_SETTINGS, settingsExists: !!settings, settingsReady, ref, rate, online, hasPending, toasts,
     D, costing, audit, save, saveSettings, write, notify, logAudit, nextNumber, isAdmin,
-    verifyPassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, dAlerts, unreadDelivery, pushDeliveryAlert, canSeeDelivery, courierTodo, unreadCourier, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
+    verifyPassword, changePassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, dAlerts, unreadDelivery, pushDeliveryAlert, canSeeDelivery, courierTodo, unreadCourier, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
     can: (p) => can(profile, p),
     sessionLost, profileError,
     logout: () => { try { localStorage.removeItem('tb-had-session'); localStorage.removeItem(`tb-profile-${authUser?.uid}`) } catch { /* rien */ } return signOut(auth) }
