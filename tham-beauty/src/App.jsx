@@ -277,7 +277,7 @@ export default function App() {
 
       <div className="min-w-0 flex-1">
         <SyncBar online={app.online} hasPending={app.hasPending} />
-        <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-paper/40 px-4 py-2.5 backdrop-blur-xl lg:hidden">
+        <header className="no-print sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-paper/50 px-4 py-2.5 backdrop-blur-xl lg:hidden">
           <button type="button" className="relative -ml-1.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl text-neutral-900 hover:bg-black/5 active:bg-black/10" onClick={() => setOpen(true)} aria-label="Ouvrir le menu">
             <Icon name="menu" size={23} /><ChatMenuDot />
             {requestCount > 0 && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-blush-500 ring-2 ring-paper" />}

@@ -278,3 +278,15 @@ html.dark nav.fixed { background: rgba(26,15,46,.42); backdrop-filter: blur(24px
 html.perf-lite:not(.dark) header.sticky, html.perf-lite:not(.dark) nav.fixed { background: rgba(255,255,255,.92); }
 html.perf-lite.dark header.sticky, html.perf-lite.dark nav.fixed { background: rgba(26,15,46,.92); }
 html.perf-lite header.sticky, html.perf-lite nav.fixed { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* Réglage lisibilité : le menu latéral reste lisible (presque opaque), l'antête et la barre du bas restent en verre mais moins transparents */
+html:not(.dark) aside { background: rgba(255,255,255,.9); backdrop-filter: blur(28px) saturate(1.4); -webkit-backdrop-filter: blur(28px) saturate(1.4); }
+html.dark aside { background: rgba(26,15,46,.92); backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px); }
+html:not(.dark) header.sticky { background: rgba(255,255,255,.55); backdrop-filter: blur(28px) saturate(1.7); -webkit-backdrop-filter: blur(28px) saturate(1.7); }
+html:not(.dark) nav.fixed { background: rgba(255,255,255,.6); backdrop-filter: blur(28px) saturate(1.7); -webkit-backdrop-filter: blur(28px) saturate(1.7); }
+html.dark header.sticky { background: rgba(26,15,46,.58); backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5); }
+html.dark nav.fixed { background: rgba(26,15,46,.62); backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5); }
+/* Mode léger (pas de flou) : tout opaque, sinon le texte de derrière se mélange */
+html.perf-lite:not(.dark) aside, html.perf-lite:not(.dark) header.sticky, html.perf-lite:not(.dark) nav.fixed { background: rgba(255,255,255,.97); }
+html.perf-lite.dark aside, html.perf-lite.dark header.sticky, html.perf-lite.dark nav.fixed { background: rgba(26,15,46,.97); }
+html.perf-lite aside, html.perf-lite header.sticky, html.perf-lite nav.fixed { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
