@@ -6,6 +6,17 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') out(['error' => 'POST'], 405);
 [$b, $uid, $tok] = require_user();
 function money_txt($n, $cur) { return number_format((float) $n, $cur === 'HTG' ? 0 : 2, '.', ',') . ' ' . $cur; }
 function clean_txt($v, $n = 60) { return mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string) $v))), 0, $n); }
+if (($b['kind'] ?? '') === 'test') { // test : on réveille les appareils de l'utilisateur lui-même et on dit ce qui s'est passé
+  $mine = 0; $codes = [];
+  foreach (store_read('subs') as $key => $sub) {
+    if (($sub['uid'] ?? '') !== $uid) continue;
+    $mine++;
+    $m = ['kind' => 'test', 'tag' => 'tb-test', 'title' => '✅ Test THAM BEAUTY', 'body' => 'Les notifications fonctionnent sur cet appareil.', 'url' => './', 'at' => time()];
+    store_update('q_' . $key, function ($q) use ($m) { $q[] = $m; return array_slice($q, -8); });
+    $codes[] = send_push($sub['endpoint']);
+  }
+  out(['ok' => true, 'devices' => $mine, 'codes' => $codes]);
+}
 $saleId = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($b['saleId'] ?? ''));
 if ($saleId === '') out(['error' => 'saleId'], 400);
 $kind = in_array($b['kind'] ?? 'delivery', ['sale', 'assign']) ? $b['kind'] : 'delivery';
