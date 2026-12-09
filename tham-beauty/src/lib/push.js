@@ -76,3 +76,11 @@ export function pushAssign(authUser, saleId) {
 export async function pushTest(authUser) {
   return post('notify.php', authUser, { kind: 'test' })
 }
+
+// Vérification du serveur (config.php, clés VAPID, dossier de données) : aucun secret n'est renvoyé
+export async function pushCheck() {
+  const r = await fetch(base() + 'check.php', { cache: 'no-store' })
+  const j = await r.json().catch(() => null)
+  if (!r.ok || !j) throw new Error((j && j.error) || 'Serveur push introuvable (' + r.status + '). Le dossier push est-il bien dans le site ?')
+  return j
+}
