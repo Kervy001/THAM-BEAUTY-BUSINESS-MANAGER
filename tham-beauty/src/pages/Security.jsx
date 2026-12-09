@@ -5,6 +5,7 @@ import { PasswordGate, PinForm } from '../components/LockScreen.jsx'
 import { Notice, PageHeader, Select } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import Diagnostic from '../components/Diagnostic.jsx'
+import { disablePush, enablePush, pushIsOn, pushSupported, pushTest } from '../lib/push.js'
 
 // Sécurité de l'appareil : PIN, empreinte / visage, verrouillage automatique. Disponible pour TOUS les utilisateurs.
 export default function Security() {
@@ -22,6 +23,27 @@ export default function Security() {
   const [pw, setPw] = useState({ cur: '', next: '', again: '' })
   const [pwMsg, setPwMsg] = useState(null)
   const [pwBusy, setPwBusy] = useState(false)
+  const [pushOn, setPushOn] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushRes, setPushRes] = useState(null)
+  const showPush = pushSupported() && (app.isAdmin || app.canSeeDelivery || app.profile?.role === 'livreur')
+  useEffect(() => { if (showPush) pushIsOn().then(setPushOn) }, [showPush])
+  async function togglePush() {
+    setPushBusy(true); setPushRes(null)
+    try { if (pushOn) { await disablePush(app.authUser); setPushOn(false) } else { await enablePush(app.authUser); setPushOn(true) } } catch (ex) { setPushRes({ ok: false, t: ex.message || 'Erreur' }) }
+    setPushBusy(false)
+  }
+  async function testPush() {
+    setPushBusy(true); setPushRes(null)
+    try {
+      const r = await pushTest(app.authUser)
+      const ok = (r.codes || []).filter((c) => c >= 200 && c < 300).length
+      setPushRes(!r.devices ? { ok: false, t: 'Le serveur ne connaît pas cet appareil. Désactivez puis réactivez les alertes.' }
+        : ok ? { ok: true, t: `Test envoyé (${ok}/${r.devices} appareil${r.devices > 1 ? 's' : ''}). La notification doit arriver dans quelques secondes. Si rien n’arrive, fermez l’appli et refaites le test.` }
+        : { ok: false, t: `Le serveur a trouvé ${r.devices} appareil(s) mais l’envoi a été refusé (code ${(r.codes || []).join(', ') || '?'}). Désactivez puis réactivez les alertes.` })
+    } catch (ex) { setPushRes({ ok: false, t: ex.message || 'Erreur' }) }
+    setPushBusy(false)
+  }
   useEffect(() => { bioSupported().then(setBioOk) }, [])
   const pin = hasPin(uid)
   const bio = hasBio(uid)
@@ -69,6 +91,17 @@ export default function Security() {
           {pwMsg && <div className={'rounded-xl p-2.5 text-sm font-medium ' + (pwMsg.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700')}>{pwMsg.t}</div>}
           <button className="btn-gold w-full" disabled={pwBusy}>{pwBusy ? 'Patientez…' : 'Changer mon mot de passe'}</button>
         </form>
+        {showPush && (
+          <div className="card space-y-3">
+            <div><div className="font-medium">Notifications (même application fermée)</div><div className="text-sm text-neutral-500">{pushOn ? 'Activées sur cet appareil' : 'Non activées sur cet appareil'}</div></div>
+            <div className="flex flex-wrap gap-2">
+              <button className={pushOn ? 'btn-ghost' : 'btn-gold'} disabled={pushBusy} onClick={togglePush}>{pushBusy ? '…' : pushOn ? 'Désactiver' : 'Activer'}</button>
+              {pushOn && <button className="btn-gold" disabled={pushBusy} onClick={testPush}>Envoyer un test</button>}
+            </div>
+            {pushRes && <div className={'rounded-xl p-2.5 text-sm ' + (pushRes.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700')}>{pushRes.t}</div>}
+            <p className="text-xs text-neutral-500">Sur iPhone : installez d’abord l’app sur l’écran d’accueil (Partager → Sur l’écran d’accueil).</p>
+          </div>
+        )}
         <div className="card space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div><div className="font-medium">Code PIN</div><div className="text-sm text-neutral-500">{pin ? 'Activé sur cet appareil' : 'Non créé'}</div></div>
