@@ -57,7 +57,7 @@ export default function NotificationBell({ className = '', light = false }) {
             {canPush && pushSupported() && (
               <div className="rounded-xl border border-line p-3 text-sm">
                 <div className="font-medium">Alertes même application fermée {pushOn && <Badge tone="green">Activées</Badge>}</div>
-                <div className="mt-0.5 text-xs text-neutral-500">Votre téléphone sonne dès qu'une livraison est confirmée ou attribuée. Sur iPhone : installez d'abord l'app sur l'écran d'accueil.</div>
+                <div className="mt-0.5 text-xs text-neutral-500">Votre téléphone sonne dès qu'une livraison est confirmée ou attribuée. Sur iPhone : installez d'abord l'app sur l'écran d'accueil. Le test se trouve dans « Sécurité et mot de passe ».</div>
                 <button className={'btn-sm mt-2 w-full ' + (pushOn ? 'btn-ghost' : 'btn-gold')} disabled={pushBusy} onClick={async () => {
                   setPushBusy(true); setPushErr('')
                   try { if (pushOn) { await disablePush(app.authUser); setPushOn(false) } else { await enablePush(app.authUser); setPushOn(true) } } catch (ex) { setPushErr(ex.message || 'Erreur') }
