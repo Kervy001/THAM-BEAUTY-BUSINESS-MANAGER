@@ -44,6 +44,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/\/push\//], // les pages PHP du dossier push ne doivent jamais être remplacées par l'appli
         importScripts: ['push-sw.js'], // réception des notifications push (app fermée)
         cleanupOutdatedCaches: true, // supprime les anciens fichiers à chaque mise à jour
         skipWaiting: true, // la nouvelle version prend la place tout de suite
