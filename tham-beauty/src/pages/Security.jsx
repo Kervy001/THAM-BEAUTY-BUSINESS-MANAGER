@@ -5,7 +5,7 @@ import { PasswordGate, PinForm } from '../components/LockScreen.jsx'
 import { Notice, PageHeader, Select } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import Diagnostic from '../components/Diagnostic.jsx'
-import { disablePush, enablePush, pushIsOn, pushSupported, pushTest } from '../lib/push.js'
+import { disablePush, enablePush, pushCheck, pushIsOn, pushSupported, pushTest } from '../lib/push.js'
 
 // Sécurité de l'appareil : PIN, empreinte / visage, verrouillage automatique. Disponible pour TOUS les utilisateurs.
 export default function Security() {
@@ -31,6 +31,24 @@ export default function Security() {
   async function togglePush() {
     setPushBusy(true); setPushRes(null)
     try { if (pushOn) { await disablePush(app.authUser); setPushOn(false) } else { await enablePush(app.authUser); setPushOn(true) } } catch (ex) { setPushRes({ ok: false, t: ex.message || 'Erreur' }) }
+    setPushBusy(false)
+  }
+  async function checkPush() {
+    setPushBusy(true); setPushRes(null)
+    try {
+      const c = await pushCheck()
+      const bad = []
+      if (!c.curl) bad.push('curl absent sur le serveur')
+      if (!c.openssl) bad.push('openssl absent sur le serveur')
+      if (!c.data_writable) bad.push('le dossier push/data n’est pas modifiable')
+      if (c.project_id !== 'tham-beauty') bad.push(`PROJECT_ID = « ${c.project_id} » (devrait être tham-beauty)`)
+      if (!c.subject_ok) bad.push('VAPID_SUBJECT invalide (ex. mailto:vous@exemple.com)')
+      if (!c.private_key_ok) bad.push('clé privée VAPID illisible dans config.php')
+      else if (!c.public_matches_private) bad.push('la clé publique de config.php ne correspond pas à la clé privée')
+      if (!c.public_matches_app) bad.push('la clé publique de config.php est différente de celle de l’appli')
+      const roles = Object.entries(c.devices_by_role || {}).map(([k, v]) => `${k}: ${v}`).join(', ')
+      setPushRes(bad.length ? { ok: false, t: 'Problèmes trouvés : ' + bad.join(' ; ') + '.' } : { ok: true, t: `Serveur OK (PHP ${c.php}). Appareils enregistrés : ${c.devices}${roles ? ' (' + roles + ')' : ''}.` })
+    } catch (ex) { setPushRes({ ok: false, t: ex.message || 'Erreur' }) }
     setPushBusy(false)
   }
   async function testPush() {
@@ -97,6 +115,7 @@ export default function Security() {
             <div className="flex flex-wrap gap-2">
               <button className={pushOn ? 'btn-ghost' : 'btn-gold'} disabled={pushBusy} onClick={togglePush}>{pushBusy ? '…' : pushOn ? 'Désactiver' : 'Activer'}</button>
               {pushOn && <button className="btn-gold" disabled={pushBusy} onClick={testPush}>Envoyer un test</button>}
+              <button className="btn-ghost" disabled={pushBusy} onClick={checkPush}>Vérifier le serveur</button>
             </div>
             {pushRes && <div className={'rounded-xl p-2.5 text-sm ' + (pushRes.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700')}>{pushRes.t}</div>}
             <p className="text-xs text-neutral-500">Sur iPhone : installez d’abord l’app sur l’écran d’accueil (Partager → Sur l’écran d’accueil).</p>
