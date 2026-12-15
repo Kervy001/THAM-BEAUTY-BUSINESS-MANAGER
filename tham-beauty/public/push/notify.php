@@ -11,7 +11,7 @@ if (($b['kind'] ?? '') === 'test') { // test : on réveille les appareils de l'u
   foreach (store_read('subs') as $key => $sub) {
     if (($sub['uid'] ?? '') !== $uid) continue;
     $mine++;
-    $m = ['kind' => 'test', 'tag' => 'tb-test', 'title' => '✅ Test THAM BEAUTY', 'body' => 'Les notifications fonctionnent sur cet appareil.', 'url' => './', 'at' => time()];
+    $m = ['kind' => 'test', 'tag' => 'tb-test', 'title' => 'Test THAM BEAUTY', 'body' => 'Les notifications fonctionnent sur cet appareil.', 'url' => './', 'at' => time()];
     store_update('q_' . $key, function ($q) use ($m) { $q[] = $m; return array_slice($q, -8); });
     $codes[] = send_push($sub['endpoint']);
   }
@@ -33,7 +33,7 @@ if ($kind === 'assign') {
   $courierId = (string) (($s['deliveryFee']['courierId'] ?? ''));
   if ($courierId === '') out(['error' => 'Pas de livreur'], 400);
   $stamp = $saleId . '_assign';
-  $msg = ['kind' => 'assign', 'tag' => 'tb-assign', 'title' => '📦 Nouvelle livraison · ' . ($s['number'] ?? ''),
+  $msg = ['kind' => 'assign', 'tag' => 'tb-assign', 'title' => 'Nouvelle livraison · ' . ($s['number'] ?? ''),
     'body' => $customer . ($s['customerAddress'] ?? '' ? ' · ' . clean_txt($s['customerAddress'], 60) : ''), 'url' => './#/livraison', 'at' => time()];
 } elseif ($kind === 'sale') {
   // Nouvelle vente : seul le vendeur qui l'a créée (vente de moins de 10 min) peut déclencher l'alerte ; les administrateurs la reçoivent
@@ -45,8 +45,8 @@ if ($kind === 'assign') {
   $total = max(0, (float) ($b['total'] ?? 0));
   $items = 0; foreach (($s['lines'] ?? []) as $l) $items += (float) ($l['qty'] ?? 0);
   $items = (int) round($items);
-  $msg = ['kind' => 'sale', 'tag' => 'tb-sale', 'total' => $total, 'currency' => $cur, 'title' => '💰 Nouvelle vente · ' . money_txt($total, $cur),
-    'body' => ($s['number'] ?? '') . ' · ' . $customer . "\nVendeur : " . clean_txt($s['sellerName'] ?? '', 30) . ($locName ? ' · Magasin : ' . $locName : '') . ' · ' . $items . ' article' . ($items > 1 ? 's' : ''),
+  $msg = ['kind' => 'sale', 'tag' => 'tb-sale', 'total' => $total, 'currency' => $cur, 'title' => 'Nouvelle vente · ' . money_txt($total, $cur),
+    'body' => ($s['number'] ?? '') . ' · ' . $customer . "\n" . clean_txt($s['sellerName'] ?? '', 30) . ($locName ? ' · ' . $locName : '') . ' · ' . $items . ' article' . ($items > 1 ? 's' : ''),
     'url' => './#/ventes/' . $saleId, 'at' => time()];
 } else {
   $r = $s['deliveryResult'] ?? null;
@@ -56,11 +56,11 @@ if ($kind === 'assign') {
   $stamp = $saleId . '_' . $status . '_' . substr(hash('sha256', (string) ($r['at'] ?? '')), 0, 8);
   $num = $s['number'] ?? '';
   $who = clean_txt($r['byName'] ?? 'livreur', 30);
-  if ($status === 'livre') { $title = '✅ Livraison réussie · ' . $num; $body = $customer . ' · par ' . $who . ($locName ? ' · ' . $locName : ''); }
-  elseif ($status === 'echoue') { $title = '❌ Livraison échouée · ' . $num; $body = $customer . ' · ' . clean_txt($r['reasonLabel'] ?? 'échec', 50) . ' · par ' . $who; }
+  if ($status === 'livre') { $title = 'Livraison réussie · ' . $num; $body = $customer . "\n" . $who . ($locName ? ' · ' . $locName : ''); }
+  elseif ($status === 'echoue') { $title = 'Livraison échouée · ' . $num; $body = $customer . ' · ' . clean_txt($r['reasonLabel'] ?? 'échec', 50) . "\n" . $who; }
   else {
     $c = $r['collected'] ?? []; $e = $r['expected'] ?? [];
-    $title = '⚠️ Livraison à vérifier · ' . $num;
+    $title = 'Livraison à vérifier · ' . $num;
     $body = $who . ' a remis ' . money_txt($c['amount'] ?? 0, ($c['currency'] ?? 'HTG') === 'USD' ? 'USD' : 'HTG') . ' sur ' . money_txt($e['amount'] ?? 0, ($e['currency'] ?? 'HTG') === 'USD' ? 'USD' : 'HTG') . ' · ' . $customer;
   }
   $msg = ['kind' => 'delivery', 'tag' => 'tb-delivery', 'title' => $title, 'body' => $body, 'url' => './#/ventes/' . $saleId, 'at' => time()];

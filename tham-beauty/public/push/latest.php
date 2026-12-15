@@ -13,10 +13,10 @@ if (count($q) > 1) {
   if (count($sales) === count($q)) { // plusieurs ventes à la suite : un seul message groupé
     $tot = []; foreach ($sales as $m) { $c = $m['currency'] ?? 'HTG'; $tot[$c] = ($tot[$c] ?? 0) + (float) ($m['total'] ?? 0); }
     $parts = []; foreach ($tot as $c => $v) $parts[] = number_format($v, $c === 'HTG' ? 0 : 2, '.', ',') . ' ' . $c;
-    $last['title'] = '💰 ' . count($sales) . ' nouvelles ventes · ' . implode(' + ', $parts);
+    $last['title'] = count($sales) . ' nouvelles ventes · ' . implode(' + ', $parts);
     $last['body'] = implode("\n", array_map(function ($m) { return strtok($m['body'], "\n"); }, array_slice($sales, -4)));
   } else {
-    $last['title'] = '🔔 ' . count($q) . ' nouvelles alertes THAM BEAUTY';
+    $last['title'] = count($q) . ' nouvelles alertes THAM BEAUTY';
     $last['body'] = implode("\n", array_map(function ($m) { return $m['title']; }, array_slice($q, -4)));
     $last['tag'] = 'tb-group';
   }
