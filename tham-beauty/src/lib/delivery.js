@@ -68,3 +68,27 @@ export function courierStats(sales, from = '0000-00-00', to = '9999-12-31', stat
   })
   return r
 }
+
+// Livreurs « perdus » : identifiants présents dans les ventes (deliveryFee.courierId) mais absents de la liste des livreurs.
+// Permet de les remettre avec le même identifiant, donc de retrouver tout l'historique et le bilan.
+export function orphanCouriers(sales, couriers) {
+  const known = new Set((couriers || []).map((c) => c.id))
+  const map = {}
+  ;(sales || []).forEach((s) => {
+    const f = s.deliveryFee
+    const id = f && f.courierId
+    if (!id || known.has(id)) return
+    const o = map[id] || (map[id] = { id, names: {}, count: 0, last: '' })
+    o.count += 1
+    const n = String(f.courierName || '').trim()
+    if (n) o.names[n] = (o.names[n] || 0) + 1
+    const d = String(s.date || s.createdAtIso || '')
+    if (d > o.last) o.last = d
+  })
+  return Object.values(map).map((o) => ({
+    id: o.id,
+    name: Object.keys(o.names).sort((a, b) => o.names[b] - o.names[a])[0] || 'Livreur sans nom',
+    count: o.count,
+    last: o.last
+  })).sort((a, b) => b.count - a.count)
+}
