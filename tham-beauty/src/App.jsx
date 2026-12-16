@@ -35,6 +35,7 @@ const loaders = {
   Couriers: () => import('./pages/Couriers.jsx'),
   Delivery: () => import('./pages/Delivery.jsx'),
   Bilan: () => import('./pages/Bilan.jsx'),
+  WhatsAppOrders: () => import('./pages/WhatsAppOrders.jsx'),
   Inventory: () => import('./pages/Inventory.jsx'),
   Messages: () => import('./pages/Messages.jsx'),
   Bundles: () => import('./pages/Bundles.jsx'),
@@ -72,6 +73,7 @@ const Cash = page('Cash')
 const Couriers = page('Couriers')
 const Delivery = page('Delivery')
 const Bilan = page('Bilan')
+const WhatsAppOrders = page('WhatsAppOrders')
 const Inventory = page('Inventory')
 const Messages = page('Messages')
 const Fund = page('Fund')
@@ -128,6 +130,7 @@ const GROUPS = [
     { to: '/tresorerie', label: 'Trésorerie', icon: 'wallet', perm: ['finance.read'] },
     { to: '/fonds', label: 'Réinvestissement', icon: 'trend', adminOnly: true },
     { to: '/associes', label: 'Associés', icon: 'users', adminOnly: true },
+    { to: '/commandes-whatsapp', label: 'Commandes WhatsApp', icon: 'whatsapp', adminOnly: true },
     { to: '/journal', label: 'Journal des actions', icon: 'receipt', perm: ['finance.read'] },
     { to: '/taux', label: 'Taux de change', icon: 'swap', perm: ['rates.write', 'finance.read', 'sales.write'] },
     { to: '/rapports', label: 'Rapports', icon: 'chart', perm: ['finance.read', 'export'] },
@@ -330,6 +333,7 @@ export default function App() {
             <Route path="/boites/:id" element={<BundleEditor />} />
             <Route path="/messages" element={<Messages />} />
             <Route path="/messages/:id" element={<Messages />} />
+            <Route path="/commandes-whatsapp" element={app.isAdmin ? <WhatsAppOrders /> : <Navigate to="/" />} />
             <Route path="/corbeille" element={app.isAdmin ? <Trash /> : <Navigate to="/" />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
