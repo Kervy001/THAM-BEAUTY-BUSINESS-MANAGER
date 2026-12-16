@@ -312,6 +312,21 @@ export function AppProvider({ children }) {
     if (auditLabel) logAudit(auditLabel, 'settings', 'main')
   }, [write, logAudit])
 
+  // Livreurs : on lit la liste SUR LE SERVEUR au moment d'écrire (transaction), jamais la copie locale de l'appareil.
+  // Un appareil avec des réglages anciens ou vides ne peut donc plus écraser la liste des livreurs.
+  const saveCouriers = useCallback(async (fn, auditLabel) => {
+    if (!navigator.onLine) throw new Error('Connexion Internet requise pour modifier les livreurs.')
+    if (!settingsReady || !settings) throw new Error('Réglages pas encore chargés. Patientez quelques secondes puis réessayez.')
+    const sref = doc(db, 'settings', 'main')
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(sref)
+      if (!snap.exists()) throw new Error('Réglages introuvables sur le serveur.')
+      const cur = Array.isArray(snap.data().couriers) ? snap.data().couriers : []
+      tx.set(sref, { couriers: fn(cur) }, { merge: true })
+    })
+    if (auditLabel) logAudit(auditLabel, 'settings', 'main')
+  }, [settingsReady, settings, logAudit])
+
   // Numéros : séquentiels en ligne ; hors ligne, numéro local unique (lettre L) pour éviter les doublons entre appareils.
   const nextNumber = useCallback(async (prefix) => {
     const year = new Date().getFullYear()
@@ -679,7 +694,7 @@ export function AppProvider({ children }) {
 
   const value = {
     authUser, profile, active, settings: settings || DEFAULT_SETTINGS, settingsExists: !!settings, settingsReady, ref, rate, online, hasPending, toasts,
-    D, costing, audit, save, saveSettings, write, notify, logAudit, nextNumber, isAdmin,
+    D, costing, audit, save, saveSettings, saveCouriers, write, notify, logAudit, nextNumber, isAdmin,
     verifyPassword, changePassword, removeExpense, exportAll, restoreAll, cloudBackup, listCloudBackups, loadCloudBackup, stampLocations, countUnstamped, locations, multiLoc: locations.length > 1, myLocations, restrictedLocs, defaultLoc, seeAllLocs, notifs, unreadNotifs, markNotifsSeen, pushSaleNotification, dAlerts, unreadDelivery, pushDeliveryAlert, canSeeDelivery, courierTodo, unreadCourier, trashProject, restoreProject, purgeProject, trashItems, restoreItems, purgeItems, requestSaleDeletion, refuseSaleDeletion, trashSale, restoreSale, purgeSale,
     can: (p) => can(profile, p),
     sessionLost, profileError,
