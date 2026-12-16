@@ -55,3 +55,17 @@ test('frais en USD payés en gourdes ; contractuel : frais déjà payés par le 
   const paid = sale({ rate: 135, deliveryFee: { amount: 300, currency: 'HTG', courierId: 'c1' }, deliveryResult: { status: 'livre', at: '2026-12-02T10:00:00Z' } })
   assert.equal(courierStats([paid]).remit.HTG, -300)
 })
+
+import { orphanCouriers } from '../src/lib/delivery.js'
+test('orphanCouriers : retrouve les livreurs absents de la liste', () => {
+  const sales = [
+    { id: '1', date: '2026-12-01', deliveryFee: { courierId: 'old1', courierName: 'Jean' } },
+    { id: '2', date: '2026-12-03', deliveryFee: { courierId: 'old1', courierName: 'Jean' } },
+    { id: '3', date: '2026-12-04', deliveryFee: { courierId: 'new1', courierName: 'Jean' } },
+    { id: '4', date: '2026-12-05' },
+    { id: '5', date: '2026-12-06', deliveryFee: { amount: 5, courierId: '' } }
+  ]
+  const r = orphanCouriers(sales, [{ id: 'new1', name: 'Jean' }])
+  assert.equal(r.length, 1)
+  assert.deepEqual([r[0].id, r[0].name, r[0].count, r[0].last], ['old1', 'Jean', 2, '2026-12-03'])
+})
