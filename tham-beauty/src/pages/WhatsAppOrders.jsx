@@ -61,12 +61,15 @@ export default function WhatsAppOrders() {
               <div key={o.id} className="card">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="font-semibold">{o.customerName || 'Client sans nom'} <Badge tone={TONE[st]}>{TABS.find((t) => t[0] === st)?.[1]}</Badge></div>
+                    <div className="font-semibold">{o.customerName || 'Client sans nom'} <Badge tone={TONE[st]}>{TABS.find((t) => t[0] === st)?.[1]}</Badge>{o.kind === 'question' && <Badge tone="blue">Question</Badge>}</div>
                     <div className="text-xs text-neutral-500">{fdt(o.createdAt)} · {o.phone || '—'}</div>
                     {o.address && <div className="mt-1 text-sm">📍 {o.address}</div>}
                   </div>
                   {wa && <a className="btn-ghost btn-sm" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}
                 </div>
+                {o.kind === 'question' ? (
+                  <div className="mt-2 rounded bg-sky-50 p-2 text-sm text-sky-900">Le client a besoin d’aide ou d’une personne : il attend votre réponse sur WhatsApp.</div>
+                ) : <>
                 <ul className="mt-2 space-y-1 text-sm">
                   {(o.lines || []).map((l, i) => (
                     <li key={i} className="flex justify-between gap-2">
@@ -76,6 +79,7 @@ export default function WhatsAppOrders() {
                   ))}
                 </ul>
                 <div className="mt-1 flex justify-between border-t pt-1 text-sm font-semibold"><span>Total estimé</span><span>{fmt(total)} HTG</span></div>
+                </>}
                 {o.note && <div className="mt-2 rounded bg-neutral-50 p-2 text-sm">{o.note}</div>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {st === 'pending' && <><button className="btn-gold btn-sm" onClick={() => setStatus(o, 'done')}>Marquer traitée</button><button className="btn-ghost btn-sm" onClick={() => setStatus(o, 'cancelled')}>Annuler</button></>}
