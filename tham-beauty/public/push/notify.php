@@ -17,6 +17,32 @@ if (($b['kind'] ?? '') === 'test') { // test : on réveille les appareils de l'u
   }
   out(['ok' => true, 'devices' => $mine, 'codes' => $codes]);
 }
+if (($b['kind'] ?? '') === 'wa') { // commande ou question reçue par l'assistant WhatsApp : relue avec le jeton du compte « assistant » (règles Firestore), puis les administrateurs sont réveillés
+  $oid = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($b['orderId'] ?? ''));
+  if ($oid === '') out(['error' => 'orderId'], 400);
+  $o = fs_get('whatsappOrders/' . $oid, $tok);
+  if (!$o) out(['error' => 'Commande introuvable'], 404);
+  $created = strtotime((string) ($o['createdAt'] ?? '')) ?: 0;
+  if ($created < time() - 600) out(['error' => 'Commande trop ancienne'], 400);
+  $isQ = ($o['kind'] ?? '') === 'question';
+  $who = clean_txt($o['customerName'] ?? '', 30) ?: clean_txt($o['phone'] ?? '', 20);
+  $n = is_array($o['lines'] ?? null) ? count($o['lines']) : 0;
+  $m = ['kind' => 'wa', 'tag' => 'tb-wa', 'title' => $isQ ? 'Question d’un client WhatsApp' : 'Nouvelle commande WhatsApp',
+    'body' => $isQ ? $who . "\n" . clean_txt($o['note'] ?? '', 90) : $who . "\n" . $n . ' article' . ($n > 1 ? 's' : '') . ' · ' . money_txt($o['totalHTG'] ?? 0, 'HTG'),
+    'url' => './#/commandes-whatsapp', 'at' => time()];
+  $dup = false;
+  store_update('done', function ($d) use ($oid, &$dup) { $k = $oid . '_wa'; if (isset($d[$k])) { $dup = true; return $d; } $d[$k] = time(); return $d; });
+  if ($dup) out(['ok' => true, 'duplicate' => true]);
+  $sent = 0; $dead = [];
+  foreach (store_read('subs') as $key => $sub) {
+    if (($sub['role'] ?? '') !== 'admin') continue;
+    store_update('q_' . $key, function ($q) use ($m) { $q[] = $m; return array_slice($q, -8); });
+    $code = send_push($sub['endpoint']);
+    if ($code >= 200 && $code < 300) $sent++; elseif ($code === 404 || $code === 410) $dead[] = $key;
+  }
+  if ($dead) store_update('subs', function ($s2) use ($dead) { foreach ($dead as $k) unset($s2[$k]); return $s2; });
+  out(['ok' => true, 'sent' => $sent]);
+}
 $saleId = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($b['saleId'] ?? ''));
 if ($saleId === '') out(['error' => 'saleId'], 400);
 $kind = in_array($b['kind'] ?? 'delivery', ['sale', 'assign']) ? $b['kind'] : 'delivery';
